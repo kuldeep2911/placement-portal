@@ -59,9 +59,9 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     }
 
     return (
-        <div className="min-h-screen flex bg-gray-50">
+        <div className="h-screen w-full flex bg-gray-50 overflow-hidden">
             {/* Sidebar */}
-            <aside className="w-64 bg-white border-r border-gray-100 flex flex-col">
+            <aside className="w-64 bg-white border-r border-gray-100 flex flex-col flex-shrink-0 z-20">
                 <div className="p-6 border-b border-gray-100">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center">

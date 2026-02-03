@@ -10,7 +10,7 @@ import os
 
 from app.config import settings
 from app.database import init_db, close_db
-from app.routers import auth_router, students_router, jobs_router, admin_router, analytics_router
+from app.routers import auth_router, students_router, jobs_router, admin_router, analytics_router, files_router
 from app.routers.student_explorer import router as student_explorer_router
 
 
@@ -48,6 +48,7 @@ app.include_router(students_router, prefix=settings.API_PREFIX)
 app.include_router(jobs_router, prefix=settings.API_PREFIX)
 app.include_router(admin_router, prefix=settings.API_PREFIX)
 app.include_router(analytics_router, prefix=settings.API_PREFIX)
+app.include_router(files_router, prefix=settings.API_PREFIX)
 app.include_router(student_explorer_router, prefix=settings.API_PREFIX)
 
 

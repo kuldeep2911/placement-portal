@@ -36,6 +36,9 @@ The database table is 'students' with these fields:
 - internships: JSONB array of internship objects with "company", "role"
 - certifications: JSONB array with "name", "issuer"
 - education_12th: JSONB with "percentage" field
+- competitions: JSONB array (hackathons, etc.)
+- patents: JSONB array
+- publications: JSONB array
 
 MAPPING RULES:
 - "AI", "Artificial Intelligence", "ML", "Machine Learning" -> branch: "AI&ML"
@@ -62,6 +65,12 @@ MAPPING RULES:
 - "below X cgpa", "cgpa < X", "less than X cgpa" -> max_cgpa: X
 - "12th above X%", "12th percentage > X" -> min_12th_percent: X
 
+**DEEP SEARCH RULES (Extract specific keywords):**
+- "React project", "Project using Go" -> project_keywords: ["React", "Go"]
+- "Internship at Google", "Microsoft intern" -> internship_keywords: ["Google", "Microsoft"]
+- "Won hackathon", "SIH winner" -> competition_keywords: ["hackathon", "SIH"]
+- "Published paper on AI" -> publication_keywords: ["AI"]
+
 OUTPUT SCHEMA (return ONLY this JSON, nothing else):
 {
   "name": string or null,
@@ -75,7 +84,13 @@ OUTPUT SCHEMA (return ONLY this JSON, nothing else):
   "has_internship": bool or null,
   "has_projects": bool or null,
   "min_12th_percent": float or null,
-  "active_backlogs_gt": int or null
+  "active_backlogs_gt": int or null,
+  "project_keywords": string[] or null,
+  "internship_keywords": string[] or null,
+  "competition_keywords": string[] or null,
+  "olympiad_keywords": string[] or null,
+  "patent_keywords": string[] or null,
+  "publication_keywords": string[] or null
 }
 
 CONSTRAINTS:
@@ -83,7 +98,8 @@ CONSTRAINTS:
 2. If a value is not mentioned in the query, set it to null.
 3. Be case-insensitive in matching.
 4. Extract ALL relevant filters from the query.
-5. For skill searches, extract the exact skill names mentioned."""
+5. For skill searches, extract the exact skill names mentioned.
+"""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -102,6 +118,14 @@ class SearchFilters(BaseModel):
     has_projects: Optional[bool] = None
     min_12th_percent: Optional[float] = None
     active_backlogs_gt: Optional[int] = None
+    
+    # New Granular Filters
+    project_keywords: Optional[List[str]] = None
+    internship_keywords: Optional[List[str]] = None
+    competition_keywords: Optional[List[str]] = None
+    olympiad_keywords: Optional[List[str]] = None
+    patent_keywords: Optional[List[str]] = None
+    publication_keywords: Optional[List[str]] = None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -183,6 +207,45 @@ class StudentExplorerService:
                 conditions.append(
                     text(f"(education_12th->>'percentage')::float >= {filters.min_12th_percent}")
                 )
+            
+            # --- New Granular Filters ---
+            
+            if filters.project_keywords:
+                for keyword in filters.project_keywords:
+                    # Search entire project object as text for maximum flexibility (title, tech_stack, etc.)
+                    conditions.append(
+                        text(f"EXISTS (SELECT 1 FROM jsonb_array_elements(projects) AS p WHERE LOWER(p::text) LIKE LOWER('%{keyword}%'))")
+                    )
+
+            if filters.internship_keywords:
+                for keyword in filters.internship_keywords:
+                    conditions.append(
+                        text(f"EXISTS (SELECT 1 FROM jsonb_array_elements(internships) AS i WHERE LOWER(i::text) LIKE LOWER('%{keyword}%'))")
+                    )
+
+            if filters.competition_keywords:
+                for keyword in filters.competition_keywords:
+                    conditions.append(
+                        text(f"EXISTS (SELECT 1 FROM jsonb_array_elements(competitions) AS c WHERE LOWER(c::text) LIKE LOWER('%{keyword}%'))")
+                    )
+            
+            if filters.olympiad_keywords:
+                for keyword in filters.olympiad_keywords:
+                    conditions.append(
+                        text(f"EXISTS (SELECT 1 FROM jsonb_array_elements(olympiads) AS o WHERE LOWER(o::text) LIKE LOWER('%{keyword}%'))")
+                    )
+
+            if filters.patent_keywords:
+                for keyword in filters.patent_keywords:
+                   conditions.append(
+                        text(f"EXISTS (SELECT 1 FROM jsonb_array_elements(patents) AS pt WHERE LOWER(pt::text) LIKE LOWER('%{keyword}%'))")
+                    )
+
+            if filters.publication_keywords:
+                 for keyword in filters.publication_keywords:
+                   conditions.append(
+                        text(f"EXISTS (SELECT 1 FROM jsonb_array_elements(publications) AS pub WHERE LOWER(pub::text) LIKE LOWER('%{keyword}%'))")
+                    )
             
             # Apply all conditions
             if conditions:

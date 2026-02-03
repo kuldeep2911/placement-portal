@@ -10,6 +10,7 @@ import shutil
 from app.database import get_db
 from app.models.user import User
 from app.models.student import Student
+from app.models.file import StoredFile
 from app.schemas.student import (
     StudentResponse, 
     BasicDetailsUpdate, AcademicDetailsUpdate,
@@ -423,19 +424,23 @@ async def upload_resume(
     if not file.filename.lower().endswith('.pdf'):
         raise HTTPException(status_code=400, detail="Only PDF files are allowed for resume")
     
-    # Create upload directory
-    upload_path = os.path.join(UPLOAD_DIR, "resumes", str(student.id))
-    os.makedirs(upload_path, exist_ok=True)
+    # Read file content
+    content = await file.read()
     
-    # Save file
-    filename = f"resume_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.pdf"
-    file_path = os.path.join(upload_path, filename)
-    
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    # Create StoredFile record
+    stored_file = StoredFile(
+        filename=file.filename,
+        content_type=file.content_type or 'application/pdf',
+        data=content,
+        size_bytes=len(content),
+        owner_id=current_user.id
+    )
+    db.add(stored_file)
+    await db.commit()
+    await db.refresh(stored_file)
     
     # Update student record
-    student.resume_url = f"/uploads/resumes/{student.id}/{filename}"
+    student.resume_url = f"/api/files/{stored_file.id}"
     student.resume_uploaded_at = datetime.utcnow()
     student.profile_completion = student.calculate_profile_completion()
     student.updated_at = datetime.utcnow()
@@ -466,22 +471,22 @@ async def upload_document(
             detail=f"File type not allowed. Allowed: {', '.join(allowed_extensions)}"
         )
     
-    # Create upload directory
-    upload_path = os.path.join(UPLOAD_DIR, category, str(student.id))
-    os.makedirs(upload_path, exist_ok=True)
+    # Create StoredFile record
+    content = await file.read()
+    stored_file = StoredFile(
+        filename=f"{category}_{file.filename}",
+        content_type=file.content_type or 'application/octet-stream',
+        data=content,
+        size_bytes=len(content),
+        owner_id=current_user.id
+    )
+    db.add(stored_file)
+    await db.commit()
+    await db.refresh(stored_file)
     
-    # Generate unique filename
-    timestamp = datetime.utcnow().strftime('%Y%m%d_%H%M%S')
-    unique_id = str(uuid.uuid4())[:8]
-    filename = f"{timestamp}_{unique_id}{ext}"
-    file_path = os.path.join(upload_path, filename)
+    file_url = f"/api/files/{stored_file.id}"
     
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    
-    url = f"/uploads/{category}/{student.id}/{filename}"
-    
-    return {"url": url, "filename": filename, "category": category}
+    return {"url": file_url, "filename": file.filename, "category": category}
 
 
 # ============== Applications Endpoint ==============

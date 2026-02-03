@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.user import User
+from app.models.file import StoredFile
 from app.core.auth import get_admin_user
 from app.services.analytics import get_analytics_service
 
@@ -64,36 +65,40 @@ async def upload_job_description(
     """Upload and parse a Job Description for analysis."""
     from app.services.jd_parser import get_jd_parser
     from app.models.job_descriptions import JobDescription
-    import shutil
-    import os
     from app.config import settings
 
-    # Save file
-    safe_filename = f"jd_{year}_{file.filename}"
-    file_path = os.path.join(settings.UPLOAD_DIR, safe_filename)
+    # Read file content
+    content_bytes = await file.read()
     
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    # Save to DB (StoredFile)
+    stored_file = StoredFile(
+        filename=f"jd_{year}_{file.filename}",
+        content_type=file.content_type or 'text/plain',
+        data=content_bytes,
+        size_bytes=len(content_bytes),
+        owner_id=current_user.id
+    )
+    db.add(stored_file)
+    await db.commit()
+    await db.refresh(stored_file)
         
-    # Read text content (Basic support for now, expand later for PDF/Docx)
-    content = ""
+    # Extract text content (Basic support for text files)
     try:
-        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
-            content = f.read()
+        content_text = content_bytes.decode('utf-8', errors='ignore')
     except Exception as e:
-        content = f"Error reading file: {e}"
+        content_text = f"Error reading file content: {e}"
 
     # Parse with Groq
     parser = get_jd_parser()
-    skills = await parser.parse_text(content)
+    skills = await parser.parse_text(content_text)
     
-    # Save to DB
+    # Save to DB (JobDescription)
     jd = JobDescription(
         title=title,
         company=company,
         year=year,
-        file_url=f"/uploads/{safe_filename}",
-        raw_text=content[:5000],  # Store first 5k chars only
+        file_url=f"/api/files/{stored_file.id}",
+        raw_text=content_text[:5000],  # Store first 5k chars only
         skills_extracted=skills
     )
     db.add(jd)

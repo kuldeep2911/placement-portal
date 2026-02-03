@@ -56,6 +56,7 @@ async def init_db():
     # Import models here to avoid circular imports
     # This ensures they are registered with Base before create_all
     from app.models.job_descriptions import JobDescription
+    from app.models.file import StoredFile
     
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
