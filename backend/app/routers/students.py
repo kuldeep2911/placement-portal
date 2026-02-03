@@ -1,0 +1,526 @@
+"""Students Router - Student profile endpoints with section-based updates"""
+import uuid
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+import os
+import shutil
+
+from app.database import get_db
+from app.models.user import User
+from app.models.student import Student
+from app.schemas.student import (
+    StudentResponse, 
+    BasicDetailsUpdate, AcademicDetailsUpdate,
+    InternshipsUpdate, SkillsUpdate, LanguagesUpdate,
+    ProjectsUpdate, AwardsUpdate, CertificationsUpdate,
+    CompetitionsUpdate, OlympiadsUpdate, PatentsUpdate,
+    PublicationsUpdate, ExtraCurricularUpdate
+)
+from app.core.auth import get_student_user
+from app.services.credibility import credibility_service
+from app.config import settings
+
+router = APIRouter(prefix="/student", tags=["Student Profile"])
+
+UPLOAD_DIR = getattr(settings, 'UPLOAD_DIR', 'uploads')
+
+
+async def get_student_profile(db: AsyncSession, user_id: uuid.UUID) -> Student:
+    """Helper to get student profile or raise 404."""
+    result = await db.execute(
+        select(Student).where(Student.user_id == user_id)
+    )
+    student = result.scalar_one_or_none()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student profile not found")
+    return student
+
+
+@router.get("/profile", response_model=StudentResponse)
+async def get_my_profile(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Get current student's full profile."""
+    student = await get_student_profile(db, current_user.id)
+    return student
+
+
+# ============== Section Update Endpoints ==============
+
+@router.put("/profile/basic", response_model=StudentResponse)
+async def update_basic_details(
+    data: BasicDetailsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update basic personal details (DOB, gender, contact, links)."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    update_data = data.model_dump(exclude_unset=True)
+    
+    # Handle date of birth conversion
+    if 'date_of_birth' in update_data and update_data['date_of_birth']:
+        try:
+            update_data['date_of_birth'] = datetime.fromisoformat(update_data['date_of_birth'])
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid date format for date_of_birth")
+    
+    for field, value in update_data.items():
+        setattr(student, field, value)
+    
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/academic", response_model=StudentResponse)
+async def update_academic_details(
+    data: AcademicDetailsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update academic details (10th, 12th, semester grades)."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    if data.education_10th:
+        student.education_10th = data.education_10th.model_dump()
+    
+    if data.education_12th:
+        student.education_12th = data.education_12th.model_dump()
+    
+    if data.semester_grades:
+        student.semester_grades = data.semester_grades
+    
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/internships", response_model=StudentResponse)
+async def update_internships(
+    data: InternshipsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update internships/work experience."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    # Assign IDs to new entries
+    processed = []
+    for item in data.internships:
+        item_dict = item.model_dump()
+        if not item_dict.get('id'):
+            item_dict['id'] = str(uuid.uuid4())
+        processed.append(item_dict)
+    
+    student.internships = processed
+    student.profile_completion = student.calculate_profile_completion()
+    await credibility_service.update_student_trust_score(student)
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/skills", response_model=StudentResponse)
+async def update_skills(
+    data: SkillsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update technical skills."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    processed = []
+    for item in data.skills:
+        item_dict = item.model_dump()
+        if not item_dict.get('id'):
+            item_dict['id'] = str(uuid.uuid4())
+        item_dict['name'] = item_dict['name'].upper()
+        processed.append(item_dict)
+    
+    student.skills = processed
+    student.profile_completion = student.calculate_profile_completion()
+    await credibility_service.update_student_trust_score(student)
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/languages", response_model=StudentResponse)
+async def update_languages(
+    data: LanguagesUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update spoken languages."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    student.languages = [item.model_dump() for item in data.languages]
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/projects", response_model=StudentResponse)
+async def update_projects(
+    data: ProjectsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update projects."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    processed = []
+    for item in data.projects:
+        item_dict = item.model_dump()
+        if not item_dict.get('id'):
+            item_dict['id'] = str(uuid.uuid4())
+        item_dict['title'] = item_dict['title'].upper()
+        item_dict['tech_stack'] = [t.upper() for t in item_dict.get('tech_stack', [])]
+        processed.append(item_dict)
+    
+    student.projects = processed
+    student.profile_completion = student.calculate_profile_completion()
+    await credibility_service.update_student_trust_score(student)
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/awards", response_model=StudentResponse)
+async def update_awards(
+    data: AwardsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update awards and recognitions."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    processed = []
+    for item in data.awards:
+        item_dict = item.model_dump()
+        if not item_dict.get('id'):
+            item_dict['id'] = str(uuid.uuid4())
+        processed.append(item_dict)
+    
+    student.awards = processed
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/certifications", response_model=StudentResponse)
+async def update_certifications(
+    data: CertificationsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update certifications."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    processed = []
+    for item in data.certifications:
+        item_dict = item.model_dump()
+        if not item_dict.get('id'):
+            item_dict['id'] = str(uuid.uuid4())
+        processed.append(item_dict)
+    
+    student.certifications = processed
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/competitions", response_model=StudentResponse)
+async def update_competitions(
+    data: CompetitionsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update competitions."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    processed = []
+    for item in data.competitions:
+        item_dict = item.model_dump()
+        if not item_dict.get('id'):
+            item_dict['id'] = str(uuid.uuid4())
+        processed.append(item_dict)
+    
+    student.competitions = processed
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/olympiads", response_model=StudentResponse)
+async def update_olympiads(
+    data: OlympiadsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update olympiads and test scores."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    processed = []
+    for item in data.olympiads:
+        item_dict = item.model_dump()
+        if not item_dict.get('id'):
+            item_dict['id'] = str(uuid.uuid4())
+        processed.append(item_dict)
+    
+    student.olympiads = processed
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/patents", response_model=StudentResponse)
+async def update_patents(
+    data: PatentsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update patents."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    processed = []
+    for item in data.patents:
+        item_dict = item.model_dump()
+        if not item_dict.get('id'):
+            item_dict['id'] = str(uuid.uuid4())
+        processed.append(item_dict)
+    
+    student.patents = processed
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/publications", response_model=StudentResponse)
+async def update_publications(
+    data: PublicationsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update publications."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    processed = []
+    for item in data.publications:
+        item_dict = item.model_dump()
+        if not item_dict.get('id'):
+            item_dict['id'] = str(uuid.uuid4())
+        processed.append(item_dict)
+    
+    student.publications = processed
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+@router.put("/profile/extracurricular", response_model=StudentResponse)
+async def update_extracurricular(
+    data: ExtraCurricularUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Update extra-curricular activities."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    processed = []
+    for item in data.extra_curricular:
+        item_dict = item.model_dump()
+        if not item_dict.get('id'):
+            item_dict['id'] = str(uuid.uuid4())
+        processed.append(item_dict)
+    
+    student.extra_curricular = processed
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(student)
+    return student
+
+
+# ============== File Upload Endpoints ==============
+
+@router.post("/profile/resume")
+async def upload_resume(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Upload resume (PDF only)."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    # Validate file type
+    if not file.filename.lower().endswith('.pdf'):
+        raise HTTPException(status_code=400, detail="Only PDF files are allowed for resume")
+    
+    # Create upload directory
+    upload_path = os.path.join(UPLOAD_DIR, "resumes", str(student.id))
+    os.makedirs(upload_path, exist_ok=True)
+    
+    # Save file
+    filename = f"resume_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.pdf"
+    file_path = os.path.join(upload_path, filename)
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    
+    # Update student record
+    student.resume_url = f"/uploads/resumes/{student.id}/{filename}"
+    student.resume_uploaded_at = datetime.utcnow()
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    
+    return {"url": student.resume_url, "uploaded_at": student.resume_uploaded_at}
+
+
+@router.post("/profile/upload")
+async def upload_document(
+    file: UploadFile = File(...),
+    category: str = "documents",
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Upload a document (marksheet, certificate, screenshot, etc.)."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    # Validate file type
+    allowed_extensions = ['.pdf', '.jpg', '.jpeg', '.png', '.webp']
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in allowed_extensions:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"File type not allowed. Allowed: {', '.join(allowed_extensions)}"
+        )
+    
+    # Create upload directory
+    upload_path = os.path.join(UPLOAD_DIR, category, str(student.id))
+    os.makedirs(upload_path, exist_ok=True)
+    
+    # Generate unique filename
+    timestamp = datetime.utcnow().strftime('%Y%m%d_%H%M%S')
+    unique_id = str(uuid.uuid4())[:8]
+    filename = f"{timestamp}_{unique_id}{ext}"
+    file_path = os.path.join(upload_path, filename)
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    
+    url = f"/uploads/{category}/{student.id}/{filename}"
+    
+    return {"url": url, "filename": filename, "category": category}
+
+
+# ============== Applications Endpoint ==============
+
+@router.get("/applications")
+async def get_my_applications(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Get all job applications for the current student with status."""
+    from app.models.enrollment import Enrollment
+    from app.models.job import Job
+    
+    # Get student profile
+    student = await get_student_profile(db, current_user.id)
+    
+    # Get all enrollments with job details
+    result = await db.execute(
+        select(Enrollment, Job)
+        .join(Job, Enrollment.job_id == Job.id)
+        .where(Enrollment.student_id == student.id)
+        .order_by(Enrollment.enrolled_at.desc())
+    )
+    rows = result.all()
+    
+    applications = []
+    for enrollment, job in rows:
+        applications.append({
+            "id": str(enrollment.id),
+            "job_id": str(job.id),
+            "job_title": job.title,
+            "company": job.company,
+            "location": job.location or "Remote",
+            "status": enrollment.status.value,
+            "applied_at": enrollment.enrolled_at.isoformat() if enrollment.enrolled_at else None,
+            "shortlisted_at": enrollment.shortlisted_at.isoformat() if enrollment.shortlisted_at else None,
+            "selected_at": enrollment.selected_at.isoformat() if enrollment.selected_at else None,
+            "rank": enrollment.rank,
+            "total_score": float(enrollment.total_score) if enrollment.total_score else 0,
+        })
+    
+    return applications
