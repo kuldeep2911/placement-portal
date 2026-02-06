@@ -64,7 +64,7 @@ export default function RankingsPage() {
     }
 
     const handleExport = async () => {
-        const res = await adminApi.exportShortlist(selectedJob, 'csv')
+        const res = await adminApi.exportShortlist(selectedJob, [], 'csv')
         const url = URL.createObjectURL(res.data)
         const a = document.createElement('a')
         a.href = url
