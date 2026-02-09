@@ -1,11 +1,11 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useAuthStore } from '@/lib/store'
-import api from '@/lib/api'
-import { Search, Eye, Filter, X, Mail, Phone, Github, Linkedin, ExternalLink, ChevronLeft, Code, Award, Briefcase, GraduationCap, Download, Sparkles, Users, ChevronDown } from 'lucide-react'
+import api, { studentExplorerApi } from '@/lib/api'
+import { Search, Eye, Filter, X, Mail, Phone, Github, Linkedin, ExternalLink, ChevronLeft, Code, Award, Briefcase, GraduationCap, Download, Sparkles, Users, ChevronDown, FileSpreadsheet } from 'lucide-react'
 import { FiUser, FiBook, FiBriefcase, FiCode, FiAward, FiFileText, FiStar, FiLayers, FiChevronDown, FiChevronRight } from 'react-icons/fi'
 
-// Export columns configuration
+// Export columns configuration - same as admin portal
 const EXPORT_COLUMNS: Record<string, { key: string; label: string }[]> = {
     'Basic Info': [
         { key: 'registration_number', label: 'Registration Number' },
@@ -14,26 +14,60 @@ const EXPORT_COLUMNS: Record<string, { key: string; label: string }[]> = {
     'Contact': [
         { key: 'email', label: 'College Email' },
         { key: 'phone', label: 'Phone Number' },
+        { key: 'personal_email', label: 'Personal Email' },
     ],
     'Academic': [
         { key: 'course', label: 'Course' },
         { key: 'branch', label: 'Branch' },
         { key: 'batch', label: 'Batch' },
         { key: 'cgpa', label: 'CGPA' },
+        { key: 'cgpa_percentage', label: 'CGPA (%)' },
         { key: 'active_backlogs', label: 'Active Backlogs' },
+    ],
+    'Personal': [
+        { key: 'gender', label: 'Gender' },
+        { key: 'date_of_birth', label: 'Date of Birth' },
     ],
     '10th Education': [
         { key: '10th_percentage', label: '10th Percentage' },
         { key: '10th_board', label: '10th Board' },
+        { key: '10th_year', label: '10th Passing Year' },
+        { key: '10th_school', label: '10th School Name' },
     ],
     '12th Education': [
         { key: '12th_percentage', label: '12th Percentage' },
         { key: '12th_board', label: '12th Board' },
+        { key: '12th_year', label: '12th Passing Year' },
+        { key: '12th_school', label: '12th School Name' },
+        { key: '12th_stream', label: '12th Stream' },
     ],
-    'Skills & Projects': [
-        { key: 'skills_list', label: 'Skills' },
+    'Skills': [
+        { key: 'skills_list', label: 'Skills (comma-separated)' },
+        { key: 'skills_count', label: 'Total Skills Count' },
+    ],
+    'Projects': [
         { key: 'projects_count', label: 'Total Projects' },
+        { key: 'projects_titles', label: 'Project Titles (comma-separated)' },
+        { key: 'projects_tech_stacks', label: 'Project Tech Stacks' },
+    ],
+    'Internships': [
         { key: 'internships_count', label: 'Total Internships' },
+        { key: 'internships_companies', label: 'Internship Companies' },
+        { key: 'internships_roles', label: 'Internship Roles' },
+        { key: 'internships_duration', label: 'Total Experience (months)' },
+    ],
+    'Certifications': [
+        { key: 'certifications_count', label: 'Total Certifications' },
+        { key: 'certifications_list', label: 'Certification Names' },
+    ],
+    'Awards & Competitions': [
+        { key: 'awards_count', label: 'Total Awards' },
+        { key: 'awards_list', label: 'Award Titles' },
+        { key: 'competitions_count', label: 'Total Competitions' },
+        { key: 'competitions_list', label: 'Competition Names' },
+    ],
+    'Languages': [
+        { key: 'languages_list', label: 'Languages Known' },
     ],
 }
 
@@ -152,6 +186,9 @@ export default function DeptAdminStudentExplorer() {
     const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set(Object.keys(EXPORT_COLUMNS)))
     const [exporting, setExporting] = useState(false)
 
+    // AI-inferred filters from search results
+    const [filtersUsed, setFiltersUsed] = useState<Record<string, any>>({})
+
     const branch = user?.department_branch || 'Unknown'
 
     useEffect(() => {
@@ -160,12 +197,22 @@ export default function DeptAdminStudentExplorer() {
 
     const loadStudents = async () => {
         setLoading(true)
+        setFiltersUsed({})
         try {
-            const response = await api.get('/admin/student-explorer/students', {
-                params: { page, page_size: 20, search: search || undefined, batch: batchFilter || undefined }
-            })
-            setStudents(response.data.results)
-            setTotalCount(response.data.total_count)
+            // Use AI search if there's a search query, otherwise list students
+            if (search.trim()) {
+                const searchQuery = batchFilter ? `${search.trim()} batch ${batchFilter}` : search.trim()
+                const response = await studentExplorerApi.search(searchQuery, page, 20)
+                setStudents(response.data.results || [])
+                setTotalCount(response.data.total_count || 0)
+                setFiltersUsed(response.data.filters_used || {})
+            } else {
+                const response = await api.get('/admin/student-explorer/students', {
+                    params: { page, page_size: 20, batch: batchFilter || undefined }
+                })
+                setStudents(response.data.results)
+                setTotalCount(response.data.total_count)
+            }
         } catch (error) {
             console.error('Failed to load students:', error)
         } finally {
@@ -173,7 +220,8 @@ export default function DeptAdminStudentExplorer() {
         }
     }
 
-    const handleSearch = () => {
+    const handleSearch = async (e?: React.FormEvent) => {
+        if (e) e.preventDefault()
         setPage(1)
         setSelectedIds(new Set())
         loadStudents()
@@ -192,10 +240,23 @@ export default function DeptAdminStudentExplorer() {
         else setSelectedIds(new Set(students.map(s => s.id)))
     }
 
-    // Export handlers
+    // Export handlers - using ordered array
+    const addExportColumn = (key: string) => {
+        if (!exportColumns.includes(key)) {
+            setExportColumns([...exportColumns, key])
+        }
+    }
+
+    const removeExportColumn = (key: string) => {
+        setExportColumns(exportColumns.filter(k => k !== key))
+    }
+
     const toggleExportColumn = (key: string) => {
-        if (exportColumns.includes(key)) setExportColumns(exportColumns.filter(k => k !== key))
-        else setExportColumns([...exportColumns, key])
+        if (exportColumns.includes(key)) {
+            removeExportColumn(key)
+        } else {
+            addExportColumn(key)
+        }
     }
 
     const toggleCategory = (cat: string) => {
@@ -203,6 +264,34 @@ export default function DeptAdminStudentExplorer() {
         if (newSet.has(cat)) newSet.delete(cat)
         else newSet.add(cat)
         setExpandedCategories(newSet)
+    }
+
+    const toggleCategoryColumns = (category: string, columns: { key: string; label: string }[]) => {
+        const columnKeys = columns.map(col => col.key)
+        const allSelected = columnKeys.every(key => exportColumns.includes(key))
+
+        if (allSelected) {
+            // Remove all columns from this category
+            setExportColumns(exportColumns.filter(key => !columnKeys.includes(key)))
+        } else {
+            // Add any missing columns from this category (at the end)
+            const newColumns = [...exportColumns]
+            columnKeys.forEach(key => {
+                if (!newColumns.includes(key)) {
+                    newColumns.push(key)
+                }
+            })
+            setExportColumns(newColumns)
+        }
+    }
+
+    const selectAllColumns = () => {
+        const allKeys = Object.values(EXPORT_COLUMNS).flat().map(c => c.key)
+        setExportColumns(allKeys)
+    }
+
+    const deselectAllColumns = () => {
+        setExportColumns([])
     }
 
     const getColumnLabel = (key: string): string => {
@@ -214,18 +303,25 @@ export default function DeptAdminStudentExplorer() {
     }
 
     const handleExport = async () => {
-        if (selectedIds.size === 0 || exportColumns.length === 0) return
+        if (selectedIds.size === 0) {
+            alert('Please select at least one student to export')
+            return
+        }
+        if (exportColumns.length === 0) {
+            alert('Please select at least one column to export')
+            return
+        }
         setExporting(true)
         try {
-            const response = await api.post('/admin/student-explorer/export', {
-                student_ids: Array.from(selectedIds),
-                columns: exportColumns,
-                format: 'csv'
-            }, { responseType: 'blob' })
-            const url = URL.createObjectURL(response.data)
+            const res = await studentExplorerApi.exportStudents(
+                Array.from(selectedIds),
+                exportColumns,
+                'xlsx'  // Use Excel format
+            )
+            const url = URL.createObjectURL(res.data)
             const a = document.createElement('a')
             a.href = url
-            a.download = `students_export_${new Date().toISOString().slice(0, 10)}.csv`
+            a.download = `students_export_${new Date().toISOString().slice(0, 10)}.xlsx`
             a.click()
             URL.revokeObjectURL(url)
             setShowExportModal(false)
@@ -347,6 +443,24 @@ export default function DeptAdminStudentExplorer() {
                     ))}
                 </div>
             </div>
+
+            {/* AI-Inferred Filters Panel */}
+            {Object.keys(filtersUsed).length > 0 && (
+                <div className="bg-gray-50 rounded-xl p-4 mb-4 border border-gray-100">
+                    <div className="flex items-center gap-2 mb-2">
+                        <Filter className="w-4 h-4 text-gray-500" />
+                        <span className="text-sm font-medium text-gray-700">AI-Inferred Filters:</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        {Object.entries(filtersUsed).map(([key, value]) => (
+                            <div key={key} className="flex items-center gap-1 px-2 py-1 bg-emerald-100 text-emerald-700 rounded-full text-sm">
+                                <span className="font-medium">{key}:</span>
+                                <span>{Array.isArray(value) ? value.join(', ') : String(value)}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {/* Selection Info Bar */}
             {selectedIds.size > 0 && (
@@ -691,77 +805,135 @@ export default function DeptAdminStudentExplorer() {
 
             {/* Export Modal */}
             {showExportModal && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-                    <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col">
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                    <div className="bg-white rounded-xl shadow-xl max-w-3xl w-full mx-4 max-h-[85vh] flex flex-col">
                         <div className="p-6 border-b flex items-center justify-between">
                             <div>
-                                <h2 className="text-xl font-bold">Export Students</h2>
-                                <p className="text-gray-500 text-sm">{selectedIds.size} student(s) selected</p>
+                                <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                                    <FileSpreadsheet className="w-5 h-5 text-green-600" />
+                                    Export {selectedIds.size} Student{selectedIds.size > 1 ? 's' : ''}
+                                </h2>
+                                <p className="text-sm text-gray-500 mt-1">Select columns in the order you want them to appear</p>
                             </div>
-                            <button onClick={() => setShowExportModal(false)} className="text-gray-500 hover:text-gray-700">
-                                <X className="w-6 h-6" />
+                            <button onClick={() => setShowExportModal(false)}>
+                                <X className="w-5 h-5 text-gray-400 hover:text-gray-600" />
                             </button>
                         </div>
 
-                        <div className="p-6 overflow-y-auto flex-1">
-                            <h3 className="font-semibold mb-4">Select Columns to Export</h3>
-                            <div className="space-y-4">
-                                {Object.entries(EXPORT_COLUMNS).map(([category, columns]) => (
-                                    <div key={category} className="border rounded-lg overflow-hidden">
-                                        <button
-                                            onClick={() => toggleCategory(category)}
-                                            className="w-full px-4 py-2 bg-gray-50 flex items-center justify-between hover:bg-gray-100"
-                                        >
-                                            <span className="font-medium text-sm">{category}</span>
-                                            <ChevronDown className={`w-4 h-4 transition-transform ${expandedCategories.has(category) ? 'rotate-180' : ''}`} />
-                                        </button>
-                                        {expandedCategories.has(category) && (
-                                            <div className="p-3 grid grid-cols-2 gap-2">
-                                                {columns.map((col) => (
-                                                    <label key={col.key} className="flex items-center gap-2 cursor-pointer">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={exportColumns.includes(col.key)}
-                                                            onChange={() => toggleExportColumn(col.key)}
-                                                            className="w-4 h-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
-                                                        />
-                                                        <span className="text-sm">{col.label}</span>
-                                                    </label>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-
-                            {exportColumns.length > 0 && (
-                                <div className="mt-4 p-3 bg-gray-50 rounded-lg">
-                                    <p className="text-sm text-gray-600 mb-2">Selected columns ({exportColumns.length}):</p>
+                        <div className="p-4 overflow-y-auto flex-1">
+                            {/* Selected Columns - Ordered List */}
+                            <div className="mb-6">
+                                <div className="flex justify-between items-center mb-3">
+                                    <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
+                                        <span className="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full text-xs">{exportColumns.length}</span>
+                                        Selected Columns (in export order)
+                                    </h3>
+                                    <button onClick={deselectAllColumns} className="text-xs text-red-600 hover:text-red-800">
+                                        Clear All
+                                    </button>
+                                </div>
+                                {exportColumns.length > 0 ? (
                                     <div className="flex flex-wrap gap-2">
-                                        {exportColumns.map((key) => (
-                                            <span key={key} className="px-2 py-1 bg-emerald-100 text-emerald-700 text-xs rounded-full flex items-center gap-1">
-                                                {getColumnLabel(key)}
-                                                <button onClick={() => toggleExportColumn(key)} className="hover:text-emerald-900">
-                                                    <X className="w-3 h-3" />
+                                        {exportColumns.map((key, index) => (
+                                            <div
+                                                key={key}
+                                                className="flex items-center gap-2 px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-full text-sm group"
+                                            >
+                                                <span className="text-emerald-500 font-medium text-xs">{index + 1}.</span>
+                                                <span className="text-emerald-800">{getColumnLabel(key)}</span>
+                                                <button
+                                                    onClick={() => removeExportColumn(key)}
+                                                    className="text-emerald-400 hover:text-red-500 ml-1"
+                                                >
+                                                    <X className="w-3.5 h-3.5" />
                                                 </button>
-                                            </span>
+                                            </div>
                                         ))}
                                     </div>
+                                ) : (
+                                    <p className="text-sm text-gray-400 italic">Click on columns below to add them in order</p>
+                                )}
+                            </div>
+
+                            {/* Available Columns */}
+                            <div className="border-t pt-4">
+                                <div className="flex justify-between items-center mb-3">
+                                    <h3 className="text-sm font-semibold text-gray-800">Available Columns</h3>
+                                    <button onClick={selectAllColumns} className="text-xs text-emerald-600 hover:text-emerald-800">
+                                        Select All
+                                    </button>
                                 </div>
-                            )}
+
+                                <div className="space-y-2">
+                                    {Object.entries(EXPORT_COLUMNS).map(([category, columns]) => {
+                                        const isExpanded = expandedCategories.has(category)
+                                        const selectedInCategory = columns.filter(col => exportColumns.includes(col.key)).length
+                                        const allSelected = selectedInCategory === columns.length
+
+                                        return (
+                                            <div key={category} className="border rounded-lg overflow-hidden">
+                                                <div
+                                                    className="flex items-center justify-between p-3 bg-gray-50 cursor-pointer hover:bg-gray-100"
+                                                    onClick={() => toggleCategory(category)}
+                                                >
+                                                    <div className="flex items-center gap-3">
+                                                        <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform ${isExpanded ? '' : '-rotate-90'}`} />
+                                                        <span className="font-medium text-gray-700">{category}</span>
+                                                        <span className="text-xs text-gray-500">({selectedInCategory}/{columns.length})</span>
+                                                    </div>
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); toggleCategoryColumns(category, columns); }}
+                                                        className={`text-xs px-2 py-1 rounded ${allSelected ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'} hover:opacity-80`}
+                                                    >
+                                                        {allSelected ? 'Deselect All' : 'Add All'}
+                                                    </button>
+                                                </div>
+
+                                                {isExpanded && (
+                                                    <div className="p-3 border-t bg-white">
+                                                        <div className="grid grid-cols-2 gap-2">
+                                                            {columns.map(col => {
+                                                                const isSelected = exportColumns.includes(col.key)
+                                                                const orderIndex = exportColumns.indexOf(col.key)
+                                                                return (
+                                                                    <button
+                                                                        key={col.key}
+                                                                        onClick={() => toggleExportColumn(col.key)}
+                                                                        className={`flex items-center justify-between gap-2 p-2 rounded transition-colors text-sm text-left
+                                                                            ${isSelected
+                                                                                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                                                                                : 'bg-gray-50 border border-gray-200 hover:bg-gray-100 text-gray-700'}`}
+                                                                    >
+                                                                        <span>{col.label}</span>
+                                                                        {isSelected && (
+                                                                            <span className="text-xs bg-emerald-200 text-emerald-700 px-1.5 py-0.5 rounded-full">
+                                                                                #{orderIndex + 1}
+                                                                            </span>
+                                                                        )}
+                                                                    </button>
+                                                                )
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </div>
                         </div>
 
-                        <div className="p-4 border-t flex justify-end gap-3">
+                        <div className="p-4 border-t flex justify-end gap-3 bg-gray-50">
                             <button onClick={() => setShowExportModal(false)} className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
                                 Cancel
                             </button>
                             <button
                                 onClick={handleExport}
                                 disabled={exporting || exportColumns.length === 0}
-                                className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
+                                className="px-6 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 disabled:opacity-50 flex items-center gap-2"
                             >
                                 <Download className="w-4 h-4" />
-                                {exporting ? 'Exporting...' : 'Export CSV'}
+                                {exporting ? 'Exporting...' : `Export ${exportColumns.length} Columns`}
                             </button>
                         </div>
                     </div>

@@ -1,34 +1,56 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAuthStore } from '@/lib/store'
-import api from '@/lib/api'
-import { ClipboardList, Filter, Users, ChevronDown } from 'lucide-react'
+import { adminApi } from '@/lib/api'
+import { Users, CheckCircle, Download, Search, Upload, X, Briefcase, FileSpreadsheet, ChevronDown, ChevronRight, Filter } from 'lucide-react'
 
-interface Job {
-    id: string
-    title: string
-    company: string
+// Available export columns with hierarchical structure
+const EXPORT_COLUMNS: Record<string, { key: string; label: string }[]> = {
+    'Basic Info': [
+        { key: 'registration_number', label: 'Registration Number' },
+        { key: 'name', label: 'Name' },
+    ],
+    'Contact': [
+        { key: 'email', label: 'College Email' },
+        { key: 'phone', label: 'Phone Number' },
+    ],
+    'Academic': [
+        { key: 'course', label: 'Course' },
+        { key: 'branch', label: 'Branch' },
+        { key: 'batch', label: 'Batch' },
+        { key: 'cgpa', label: 'CGPA' },
+        { key: 'cgpa_percentage', label: 'CGPA (%)' },
+        { key: 'active_backlogs', label: 'Active Backlogs' },
+    ],
+    'Application': [
+        { key: 'status', label: 'Application Status' },
+        { key: 'is_shortlisted', label: 'Is Shortlisted?' },
+        { key: 'rank', label: 'Rank' },
+        { key: 'total_score', label: 'Total Score' },
+        { key: 'shortlisted_at', label: 'Shortlisted Date' },
+    ],
 }
 
-interface Candidate {
-    id: string
-    student_name: string
-    registration_number: string
-    branch: string
-    cgpa: number
-    status: string
-    total_score: number
-    rank: number
-}
-
-export default function DeptAdminShortlists() {
+export default function DeptAdminShortlistsPage() {
     const { user } = useAuthStore()
-    const [jobs, setJobs] = useState<Job[]>([])
-    const [selectedJob, setSelectedJob] = useState<string>('')
-    const [candidates, setCandidates] = useState<Candidate[]>([])
-    const [loading, setLoading] = useState(false)
-
     const branch = user?.department_branch || 'Unknown'
+
+    const [jobs, setJobs] = useState<any[]>([])
+    const [selectedJob, setSelectedJob] = useState<string>('')
+    const [candidates, setCandidates] = useState<any[]>([])
+    const [loading, setLoading] = useState(true)
+    const [search, setSearch] = useState('')
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+    const [showUploadModal, setShowUploadModal] = useState(false)
+    const [showExportModal, setShowExportModal] = useState(false)
+    const [uploading, setUploading] = useState(false)
+    const [uploadResult, setUploadResult] = useState<any>(null)
+    const [exportColumns, setExportColumns] = useState<string[]>(['registration_number', 'name', 'email', 'phone', 'branch', 'cgpa', 'status'])
+    const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set(Object.keys(EXPORT_COLUMNS)))
+    const [exporting, setExporting] = useState(false)
+    const [exportStatusFilter, setExportStatusFilter] = useState<Set<string>>(new Set(['shortlisted', 'enrolled']))
+    const [statusFilter, setStatusFilter] = useState<string>('all')
+    const fileInputRef = useRef<HTMLInputElement>(null)
 
     useEffect(() => {
         loadJobs()
@@ -42,116 +64,638 @@ export default function DeptAdminShortlists() {
 
     const loadJobs = async () => {
         try {
-            const response = await api.get('/admin/jobs')
-            setJobs(response.data.filter((j: any) => j.status === 'active'))
-        } catch (error) {
-            console.error('Failed to load jobs:', error)
+            const res = await adminApi.listJobs()
+            const activeJobs = res.data.filter((j: any) => j.status === 'active')
+            setJobs(activeJobs)
+            if (activeJobs.length > 0) {
+                setSelectedJob(activeJobs[0].id)
+            }
+        } catch (err) {
+            console.error('Failed to load jobs', err)
         }
     }
 
     const loadCandidates = async () => {
         setLoading(true)
         try {
-            const response = await api.get(`/admin/jobs/${selectedJob}/rankings`)
-            // Filter to show only shortlisted and branch students
-            const shortlisted = response.data.rankings.filter(
-                (c: Candidate) => c.status === 'shortlisted' && c.branch === branch
+            const res = await adminApi.getRankings(selectedJob)
+            // Filter by branch and show enrolled, shortlisted, selected statuses
+            const filteredCandidates = res.data.rankings.filter(
+                (c: any) => c.branch === branch && (c.status === 'enrolled' || c.status === 'shortlisted' || c.status === 'selected')
             )
-            setCandidates(shortlisted)
-        } catch (error) {
-            console.error('Failed to load candidates:', error)
+            setCandidates(filteredCandidates)
+            setSelectedIds(new Set())
+        } catch (err) {
+            console.error('Failed to load candidates', err)
         } finally {
             setLoading(false)
         }
     }
 
+    const handleExport = async () => {
+        if (exportColumns.length === 0) {
+            alert('Please select at least one column to export')
+            return
+        }
+        setExporting(true)
+        try {
+            const res = await adminApi.exportShortlist(
+                selectedJob,
+                exportColumns,
+                'xlsx',
+                Array.from(exportStatusFilter)
+            )
+            const url = URL.createObjectURL(res.data)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = `shortlist_${branch}_${new Date().toISOString().slice(0, 10)}.xlsx`
+            a.click()
+            URL.revokeObjectURL(url)
+            setShowExportModal(false)
+        } catch (err) {
+            console.error('Failed to export', err)
+        } finally {
+            setExporting(false)
+        }
+    }
+
+    const toggleExportStatus = (status: string) => {
+        const newSet = new Set(exportStatusFilter)
+        if (newSet.has(status)) {
+            newSet.delete(status)
+        } else {
+            newSet.add(status)
+        }
+        setExportStatusFilter(newSet)
+    }
+
+    const handleShortlist = async () => {
+        if (selectedIds.size === 0) return
+        try {
+            await adminApi.shortlist(selectedJob, Array.from(selectedIds))
+            loadCandidates()
+        } catch (err) {
+            console.error('Failed to shortlist', err)
+        }
+    }
+
+    const handleRevertToApplied = async () => {
+        if (selectedIds.size === 0) return
+        try {
+            await adminApi.revertToApplied(selectedJob, Array.from(selectedIds))
+            loadCandidates()
+            setSelectedIds(new Set())
+        } catch (err) {
+            console.error('Failed to revert to applied', err)
+        }
+    }
+
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0]
+        if (!file) return
+
+        setUploading(true)
+        setUploadResult(null)
+        try {
+            const res = await adminApi.selectByUpload(selectedJob, file, 'shortlisted', false)
+            setUploadResult(res.data)
+            loadCandidates()
+        } catch (err: any) {
+            setUploadResult({ error: err.response?.data?.detail || 'Upload failed' })
+        } finally {
+            setUploading(false)
+            if (fileInputRef.current) {
+                fileInputRef.current.value = ''
+            }
+        }
+    }
+
+    const toggleSelect = (id: string) => {
+        const newSet = new Set(selectedIds)
+        if (newSet.has(id)) {
+            newSet.delete(id)
+        } else {
+            newSet.add(id)
+        }
+        setSelectedIds(newSet)
+    }
+
+    const toggleSelectAll = () => {
+        if (selectedIds.size === filteredCandidates.length) {
+            setSelectedIds(new Set())
+        } else {
+            setSelectedIds(new Set(filteredCandidates.map(c => c.id)))
+        }
+    }
+
+    // Export handlers
+    const addExportColumn = (key: string) => {
+        if (!exportColumns.includes(key)) {
+            setExportColumns([...exportColumns, key])
+        }
+    }
+
+    const removeExportColumn = (key: string) => {
+        setExportColumns(exportColumns.filter(k => k !== key))
+    }
+
+    const toggleExportColumn = (key: string) => {
+        if (exportColumns.includes(key)) {
+            removeExportColumn(key)
+        } else {
+            addExportColumn(key)
+        }
+    }
+
+    const toggleCategory = (category: string) => {
+        const newSet = new Set(expandedCategories)
+        if (newSet.has(category)) {
+            newSet.delete(category)
+        } else {
+            newSet.add(category)
+        }
+        setExpandedCategories(newSet)
+    }
+
+    const toggleCategoryColumns = (category: string, columns: { key: string, label: string }[]) => {
+        const columnKeys = columns.map(col => col.key)
+        const allSelected = columnKeys.every(key => exportColumns.includes(key))
+
+        if (allSelected) {
+            setExportColumns(exportColumns.filter(key => !columnKeys.includes(key)))
+        } else {
+            const newColumns = [...exportColumns]
+            columnKeys.forEach(key => {
+                if (!newColumns.includes(key)) {
+                    newColumns.push(key)
+                }
+            })
+            setExportColumns(newColumns)
+        }
+    }
+
+    const selectAllColumns = () => {
+        const allKeys = Object.values(EXPORT_COLUMNS).flat().map(c => c.key)
+        setExportColumns(allKeys)
+    }
+
+    const deselectAllColumns = () => {
+        setExportColumns([])
+    }
+
+    const getColumnLabel = (key: string): string => {
+        for (const columns of Object.values(EXPORT_COLUMNS)) {
+            const col = columns.find(c => c.key === key)
+            if (col) return col.label
+        }
+        return key
+    }
+
+    const filteredCandidates = candidates.filter(
+        (c) => {
+            const matchesSearch = c.student_name?.toLowerCase().includes(search.toLowerCase()) ||
+                c.registration_number?.toLowerCase().includes(search.toLowerCase())
+
+            if (statusFilter === 'all') return matchesSearch
+            if (statusFilter === 'shortlisted') return matchesSearch && (c.status === 'shortlisted' || c.status === 'selected')
+            if (statusFilter === 'applied') return matchesSearch && c.status === 'enrolled'
+
+            return matchesSearch
+        }
+    )
+
+    const enrolledCount = candidates.filter(c => c.status === 'enrolled').length
+    const shortlistedCount = candidates.filter(c => c.status === 'shortlisted' || c.status === 'selected').length
+
     return (
-        <div className="p-8">
+        <div className="max-w-7xl mx-auto p-6 space-y-6">
             {/* Header */}
-            <div className="flex items-center justify-between mb-8">
+            <div className="flex items-center justify-between flex-wrap gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Shortlists</h1>
-                    <p className="text-gray-500">
-                        View shortlisted candidates from <span className="font-medium text-emerald-600">{branch}</span> branch
-                    </p>
+                    <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+                        <CheckCircle className="w-7 h-7 text-emerald-600" />
+                        AI Ranking & Shortlisting
+                    </h1>
+                    <p className="text-gray-500">Shortlist candidates from <span className="font-medium text-emerald-600">{branch}</span> branch</p>
                 </div>
-                <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-100 text-emerald-700 rounded-full text-sm font-medium">
-                    <Filter className="w-4 h-4" />
-                    {branch} Only
+                <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-100 text-emerald-700 rounded-full text-sm font-medium">
+                        <Filter className="w-4 h-4" />
+                        {branch} Only
+                    </div>
+                    <button
+                        onClick={() => setShowUploadModal(true)}
+                        className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center gap-2"
+                    >
+                        <Upload className="w-4 h-4" />
+                        Upload Shortlist
+                    </button>
+                    <button
+                        onClick={() => setShowExportModal(true)}
+                        disabled={candidates.length === 0}
+                        className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center gap-2 disabled:opacity-50"
+                    >
+                        <Download className="w-4 h-4" />
+                        Export
+                    </button>
                 </div>
             </div>
 
-            {/* Job Selector */}
-            <div className="bg-white rounded-xl p-4 mb-6 border border-gray-100 shadow-sm">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Select Job</label>
-                <div className="relative">
-                    <select
-                        value={selectedJob}
-                        onChange={(e) => setSelectedJob(e.target.value)}
-                        className="w-full px-4 py-2.5 border border-gray-200 rounded-lg appearance-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                    >
-                        <option value="">Choose a job posting...</option>
-                        {jobs.map((job) => (
-                            <option key={job.id} value={job.id}>
-                                {job.title} - {job.company}
-                            </option>
-                        ))}
-                    </select>
-                    <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none" />
+            {/* Job Selection and Actions */}
+            <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm">
+                <div className="flex flex-wrap gap-4 items-center">
+                    <div className="flex items-center gap-2">
+                        <Briefcase className="w-5 h-5 text-gray-400" />
+                        <select
+                            value={selectedJob}
+                            onChange={(e) => setSelectedJob(e.target.value)}
+                            className="px-4 py-2.5 border border-gray-200 rounded-lg min-w-[300px] focus:ring-2 focus:ring-emerald-500"
+                        >
+                            {jobs.map((job) => (
+                                <option key={job.id} value={job.id}>
+                                    {job.title} at {job.company} ({job.status})
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="flex-1 relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <input
+                            type="text"
+                            placeholder="Search by name or registration number..."
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            className="px-4 py-2.5 pl-10 border border-gray-200 rounded-lg w-full max-w-md focus:ring-2 focus:ring-emerald-500"
+                        />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <Filter className="w-5 h-5 text-gray-400" />
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                            className="px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-emerald-500"
+                        >
+                            <option value="all">All Status</option>
+                            <option value="applied">Applied</option>
+                            <option value="shortlisted">Shortlisted</option>
+                        </select>
+                    </div>
+                    {selectedIds.size > 0 && (
+                        <div className="flex gap-2 flex-wrap">
+                            <button
+                                onClick={handleShortlist}
+                                className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 flex items-center gap-2"
+                            >
+                                <CheckCircle className="w-4 h-4" />
+                                Mark Shortlisted ({selectedIds.size})
+                            </button>
+                            <button
+                                onClick={handleRevertToApplied}
+                                className="px-4 py-2 border border-blue-500 text-blue-700 rounded-lg hover:bg-blue-50 flex items-center gap-2"
+                            >
+                                <Users className="w-4 h-4" />
+                                Revert to Applied ({selectedIds.size})
+                            </button>
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* Stats */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm flex items-center gap-4">
+                    <div className="p-3 rounded-xl bg-gray-100">
+                        <Users className="w-6 h-6 text-gray-600" />
+                    </div>
+                    <div>
+                        <p className="text-2xl font-bold text-gray-900">{candidates.length}</p>
+                        <p className="text-sm text-gray-500">Total (from {branch})</p>
+                    </div>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm flex items-center gap-4">
+                    <div className="p-3 rounded-xl bg-blue-100">
+                        <Users className="w-6 h-6 text-blue-600" />
+                    </div>
+                    <div>
+                        <p className="text-2xl font-bold text-gray-900">{enrolledCount}</p>
+                        <p className="text-sm text-gray-500">Applied</p>
+                    </div>
+                </div>
+                <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm flex items-center gap-4">
+                    <div className="p-3 rounded-xl bg-amber-100">
+                        <CheckCircle className="w-6 h-6 text-amber-600" />
+                    </div>
+                    <div>
+                        <p className="text-2xl font-bold text-gray-900">{shortlistedCount}</p>
+                        <p className="text-sm text-gray-500">Shortlisted</p>
+                    </div>
                 </div>
             </div>
 
             {/* Candidates Table */}
-            {selectedJob && (
-                <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-                    <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <ClipboardList className="w-5 h-5 text-emerald-600" />
-                            <span className="font-medium text-gray-900">
-                                Shortlisted from {branch}
-                            </span>
-                        </div>
-                        <span className="text-sm text-gray-500">{candidates.length} candidates</span>
+            <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+                {loading ? (
+                    <div className="p-8 text-center text-gray-500">Loading candidates...</div>
+                ) : filteredCandidates.length === 0 ? (
+                    <div className="p-8 text-center">
+                        <CheckCircle className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+                        <h3 className="text-lg font-medium text-gray-900">No Candidates</h3>
+                        <p className="text-gray-500 mt-1">No candidates from {branch} branch found. Shortlist candidates from the AI Ranking Engine first.</p>
                     </div>
-
-                    {loading ? (
-                        <div className="p-8 flex items-center justify-center">
-                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
-                        </div>
-                    ) : candidates.length > 0 ? (
-                        <table className="w-full">
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Rank</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Student</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Reg No</th>
+                                    <th className="px-6 py-3 text-left">
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedIds.size === filteredCandidates.length && filteredCandidates.length > 0}
+                                            onChange={toggleSelectAll}
+                                            className="rounded border-gray-300"
+                                        />
+                                    </th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Candidate</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Course / Branch</th>
                                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">CGPA</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Score</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Contact</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-100">
-                                {candidates.map((candidate) => (
-                                    <tr key={candidate.id} className="hover:bg-gray-50">
+                            <tbody className="bg-white divide-y divide-gray-200">
+                                {filteredCandidates.map((candidate: any) => (
+                                    <tr key={candidate.id} className={`hover:bg-gray-50 ${selectedIds.has(candidate.id) ? 'bg-blue-50' : ''}`}>
                                         <td className="px-6 py-4">
-                                            <span className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 font-medium flex items-center justify-center text-sm">
-                                                #{candidate.rank}
+                                            <input
+                                                type="checkbox"
+                                                checked={selectedIds.has(candidate.id)}
+                                                onChange={() => toggleSelect(candidate.id)}
+                                                className="rounded border-gray-300"
+                                            />
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap">
+                                            <div>
+                                                <p className="font-medium text-gray-900">{candidate.student_name}</p>
+                                                <p className="text-sm text-gray-500">{candidate.registration_number}</p>
+                                            </div>
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap">
+                                            <div>
+                                                <p className="text-gray-900">{candidate.course || 'N/A'}</p>
+                                                <p className="text-sm text-gray-500">{candidate.branch}</p>
+                                            </div>
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap">
+                                            <span className={`font-semibold ${candidate.cgpa >= 8 ? 'text-green-600' :
+                                                candidate.cgpa >= 6 ? 'text-yellow-600' : 'text-red-600'
+                                                }`}>
+                                                {candidate.cgpa?.toFixed(2) || 'N/A'}
                                             </span>
                                         </td>
-                                        <td className="px-6 py-4 font-medium text-gray-900">{candidate.student_name}</td>
-                                        <td className="px-6 py-4 text-gray-600">{candidate.registration_number}</td>
-                                        <td className="px-6 py-4 text-gray-600">{candidate.cgpa?.toFixed(2)}</td>
-                                        <td className="px-6 py-4">
-                                            <span className="text-emerald-600 font-medium">{candidate.total_score?.toFixed(1)}</span>
+                                        <td className="px-6 py-4 whitespace-nowrap">
+                                            <div>
+                                                <p className="text-sm text-gray-900">{candidate.email || 'N/A'}</p>
+                                                <p className="text-sm text-gray-500">{candidate.phone || 'N/A'}</p>
+                                            </div>
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap">
+                                            <span className={`px-2 py-1 text-xs font-medium rounded-full
+                                                ${(candidate.status === 'shortlisted' || candidate.status === 'selected') ? 'bg-amber-100 text-amber-700' :
+                                                    'bg-blue-100 text-blue-700'}`}>
+                                                {candidate.status === 'enrolled' ? 'Applied' : 'Shortlisted'}
+                                            </span>
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                    ) : (
-                        <div className="p-8 text-center text-gray-500">
-                            No shortlisted candidates from {branch} branch
+                    </div>
+                )}
+            </div>
+
+            {/* Export Modal */}
+            {showExportModal && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                    <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[85vh] flex flex-col">
+                        <div className="p-6 border-b flex items-center justify-between">
+                            <div>
+                                <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                                    <FileSpreadsheet className="w-5 h-5 text-green-600" />
+                                    Export Data - {branch}
+                                </h2>
+                                <p className="text-sm text-gray-500 mt-1">Select columns to include</p>
+                            </div>
+                            <button onClick={() => setShowExportModal(false)}>
+                                <X className="w-5 h-5 text-gray-400 hover:text-gray-600" />
+                            </button>
                         </div>
-                    )}
+
+                        <div className="p-4 overflow-y-auto flex-1">
+                            {/* Status Filter */}
+                            <div className="mb-6 p-4 bg-gray-50 rounded-lg border">
+                                <h3 className="text-sm font-semibold text-gray-700 mb-3">Export which statuses?</h3>
+                                <div className="flex flex-wrap gap-3">
+                                    {[
+                                        { key: 'enrolled', label: 'Applied', color: 'blue' },
+                                        { key: 'shortlisted', label: 'Shortlisted', color: 'amber' },
+                                    ].map(status => (
+                                        <label
+                                            key={status.key}
+                                            className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-all border
+                                                ${exportStatusFilter.has(status.key)
+                                                    ? status.color === 'amber' ? 'bg-amber-100 border-amber-300 text-amber-800'
+                                                        : 'bg-blue-100 border-blue-300 text-blue-800'
+                                                    : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                                                }`}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={exportStatusFilter.has(status.key)}
+                                                onChange={() => toggleExportStatus(status.key)}
+                                                className="rounded border-gray-300"
+                                            />
+                                            {status.label}
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* Selected Columns */}
+                            <div className="mb-6">
+                                <div className="flex justify-between items-center mb-3">
+                                    <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
+                                        <span className="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full text-xs">{exportColumns.length}</span>
+                                        Selected Columns (in export order)
+                                    </h3>
+                                    <button onClick={deselectAllColumns} className="text-xs text-red-600 hover:text-red-800">
+                                        Clear All
+                                    </button>
+                                </div>
+                                {exportColumns.length > 0 ? (
+                                    <div className="flex flex-wrap gap-2">
+                                        {exportColumns.map((key, index) => (
+                                            <div
+                                                key={key}
+                                                className="flex items-center gap-2 px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-full text-sm"
+                                            >
+                                                <span className="text-emerald-500 font-medium text-xs">{index + 1}.</span>
+                                                <span className="text-emerald-800">{getColumnLabel(key)}</span>
+                                                <button onClick={() => removeExportColumn(key)} className="text-emerald-400 hover:text-red-500 ml-1">
+                                                    <X className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-sm text-gray-400 italic">Click on columns below to add them in order</p>
+                                )}
+                            </div>
+
+                            {/* Available Columns */}
+                            <div className="border-t pt-4">
+                                <div className="flex justify-between items-center mb-3">
+                                    <h3 className="text-sm font-semibold text-gray-800">Available Columns</h3>
+                                    <button onClick={selectAllColumns} className="text-xs text-emerald-600 hover:text-emerald-800">
+                                        Select All
+                                    </button>
+                                </div>
+
+                                <div className="space-y-2">
+                                    {Object.entries(EXPORT_COLUMNS).map(([category, columns]) => {
+                                        const isExpanded = expandedCategories.has(category)
+                                        const selectedInCategory = columns.filter(col => exportColumns.includes(col.key)).length
+                                        const allSelected = selectedInCategory === columns.length
+
+                                        return (
+                                            <div key={category} className="border rounded-lg overflow-hidden">
+                                                <div
+                                                    className="flex items-center justify-between p-3 bg-gray-50 cursor-pointer hover:bg-gray-100"
+                                                    onClick={() => toggleCategory(category)}
+                                                >
+                                                    <div className="flex items-center gap-3">
+                                                        {isExpanded ? <ChevronDown className="w-4 h-4 text-gray-500" /> : <ChevronRight className="w-4 h-4 text-gray-500" />}
+                                                        <span className="font-medium text-gray-700">{category}</span>
+                                                        <span className="text-xs text-gray-500">({selectedInCategory}/{columns.length})</span>
+                                                    </div>
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); toggleCategoryColumns(category, columns); }}
+                                                        className={`text-xs px-2 py-1 rounded ${allSelected ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'} hover:opacity-80`}
+                                                    >
+                                                        {allSelected ? 'Deselect All' : 'Add All'}
+                                                    </button>
+                                                </div>
+
+                                                {isExpanded && (
+                                                    <div className="p-3 border-t bg-white">
+                                                        <div className="grid grid-cols-2 gap-2">
+                                                            {columns.map(col => {
+                                                                const isSelected = exportColumns.includes(col.key)
+                                                                const orderIndex = exportColumns.indexOf(col.key)
+                                                                return (
+                                                                    <button
+                                                                        key={col.key}
+                                                                        onClick={() => toggleExportColumn(col.key)}
+                                                                        className={`flex items-center justify-between gap-2 p-2 rounded transition-colors text-sm text-left
+                                                                            ${isSelected
+                                                                                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                                                                                : 'bg-gray-50 border border-gray-200 hover:bg-gray-100 text-gray-700'}`}
+                                                                    >
+                                                                        <span>{col.label}</span>
+                                                                        {isSelected && (
+                                                                            <span className="text-xs bg-emerald-200 text-emerald-700 px-1.5 py-0.5 rounded-full">
+                                                                                #{orderIndex + 1}
+                                                                            </span>
+                                                                        )}
+                                                                    </button>
+                                                                )
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="p-4 border-t flex justify-end gap-3 bg-gray-50">
+                            <button onClick={() => setShowExportModal(false)} className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleExport}
+                                disabled={exporting || exportColumns.length === 0}
+                                className="px-6 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 disabled:opacity-50 flex items-center gap-2"
+                            >
+                                <Download className="w-4 h-4" />
+                                {exporting ? 'Exporting...' : `Export ${exportColumns.length} Columns`}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Upload Modal */}
+            {showUploadModal && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                    <div className="bg-white rounded-xl shadow-xl max-w-md w-full mx-4 p-6">
+                        <div className="flex items-center justify-between mb-4">
+                            <h2 className="text-xl font-bold text-gray-900">Upload Shortlist File</h2>
+                            <button onClick={() => { setShowUploadModal(false); setUploadResult(null); }}>
+                                <X className="w-5 h-5 text-gray-400 hover:text-gray-600" />
+                            </button>
+                        </div>
+
+                        <p className="text-gray-600 mb-4">
+                            Upload Excel/CSV with <strong>Registration Number</strong> column.
+                        </p>
+
+                        <div className="space-y-4 mb-6">
+                            <p className="text-sm text-gray-500">
+                                Upload an Excel or CSV file with a <strong>Registration Number</strong> column to shortlist candidates from {branch} branch.
+                            </p>
+                            <div className="bg-emerald-50 p-3 rounded text-sm text-emerald-700">
+                                This will mark the students in the file as <strong>Shortlisted</strong>.
+                            </div>
+                        </div>
+
+                        <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
+                            <Upload className="w-10 h-10 text-gray-400 mx-auto mb-3" />
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept=".xlsx,.xls,.csv"
+                                onChange={handleFileUpload}
+                                className="hidden"
+                                id="upload-file"
+                            />
+                            <label htmlFor="upload-file" className="px-4 py-2 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 cursor-pointer inline-block">
+                                {uploading ? 'Uploading...' : 'Choose File'}
+                            </label>
+                            <p className="text-sm text-gray-500 mt-2">Excel (.xlsx, .xls) or CSV</p>
+                        </div>
+
+                        {uploadResult && (
+                            <div className={`mt-4 p-4 rounded-lg ${uploadResult.error ? 'bg-red-50' : 'bg-green-50'}`}>
+                                {uploadResult.error ? (
+                                    <p className="text-red-700">{uploadResult.error}</p>
+                                ) : (
+                                    <div className="text-green-700">
+                                        <p className="font-medium">Upload Successful!</p>
+                                        <p>Updated: {uploadResult.updated_count}</p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="mt-6 flex justify-end">
+                            <button onClick={() => { setShowUploadModal(false); setUploadResult(null); }} className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
+                                Close
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
         </div>

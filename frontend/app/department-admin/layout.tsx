@@ -2,17 +2,19 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/store'
-import { LayoutDashboard, Users, Briefcase, BarChart3, LogOut, Sparkles, ClipboardList, UserCheck } from 'lucide-react'
+import { LayoutDashboard, Users, Briefcase, BarChart3, LogOut, Sparkles, ClipboardList, UserCheck, Zap } from 'lucide-react'
 
 // Restricted navigation for department admins - NO settings, NO student management write ops
 const deptAdminNav = [
     { name: 'Overview', href: '/department-admin/dashboard', icon: LayoutDashboard },
     { name: 'Student Explorer', href: '/department-admin/student-explorer', icon: Sparkles },
     { name: 'Jobs (View Only)', href: '/department-admin/jobs', icon: Briefcase },
+    { name: 'AI Ranking Engine', href: '/department-admin/rankings', icon: Zap },
     { name: 'Shortlists', href: '/department-admin/shortlists', icon: ClipboardList },
     { name: 'Selections', href: '/department-admin/selections', icon: UserCheck },
     { name: 'Analytics', href: '/department-admin/analytics', icon: BarChart3 },
 ]
+
 
 export default function DepartmentAdminLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname()
