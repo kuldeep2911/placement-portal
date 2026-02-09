@@ -278,6 +278,7 @@ class StudentResponse(BaseModel):
     extra_curricular: List[Any] = []
     
     # Links
+    profile_photo_url: Optional[str] = None
     resume_url: Optional[str] = None
     github_url: Optional[str] = None
     linkedin_url: Optional[str] = None

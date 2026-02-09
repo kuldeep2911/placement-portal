@@ -139,6 +139,7 @@ interface Student {
     internships_count?: number
     relevance?: string
     final_score?: number
+    profile_photo_url?: string | null
 }
 
 interface StudentProfile {
@@ -160,6 +161,7 @@ interface StudentProfile {
     github_url: string | null
     linkedin_url: string | null
     portfolio_url: string | null
+    profile_photo_url: string | null
 
     // Detailed fields for Full View
     education_10th: Record<string, any> & { marksheet_url?: string }
@@ -559,9 +561,22 @@ export default function StudentExplorerPage() {
                                                 />
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
-                                                <div>
-                                                    <p className="font-medium text-gray-900">{student.name}</p>
-                                                    <p className="text-sm text-gray-500">{student.registration_number}</p>
+                                                <div className="flex items-center gap-3">
+                                                    {student.profile_photo_url ? (
+                                                        <img
+                                                            src={`http://localhost:8000${student.profile_photo_url}`}
+                                                            alt={student.name}
+                                                            className="w-10 h-10 rounded-full object-cover border border-gray-200"
+                                                        />
+                                                    ) : (
+                                                        <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold border border-indigo-200">
+                                                            {student.name.charAt(0)}
+                                                        </div>
+                                                    )}
+                                                    <div>
+                                                        <p className="font-medium text-gray-900">{student.name}</p>
+                                                        <p className="text-sm text-gray-500">{student.registration_number}</p>
+                                                    </div>
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
@@ -799,13 +814,26 @@ export default function StudentExplorerPage() {
                     <div className={`bg-white rounded-xl shadow-xl w-full max-h-[90vh] overflow-hidden flex flex-col transition-all duration-300 ${viewMode === 'full' ? 'max-w-7xl h-[90vh]' : 'max-w-3xl'}`}>
                         {/* Header */}
                         <div className="p-6 border-b flex items-start justify-between bg-gradient-to-r from-indigo-500 to-purple-600 text-white">
-                            <div>
-                                <h2 className="text-2xl font-bold">{selectedStudent.name}</h2>
-                                <p className="text-indigo-100">{selectedStudent.registration_number}</p>
-                                <div className="flex gap-4 mt-2 text-sm">
-                                    <span>{selectedStudent.course} - {selectedStudent.branch}</span>
-                                    <span>Year {selectedStudent.year}</span>
-                                    <span>Batch {selectedStudent.batch}</span>
+                            <div className="flex items-center gap-6">
+                                {selectedStudent.profile_photo_url ? (
+                                    <img
+                                        src={`http://localhost:8000${selectedStudent.profile_photo_url}`}
+                                        alt={selectedStudent.name}
+                                        className="w-24 h-24 rounded-full object-cover border-4 border-white/30 shadow-lg"
+                                    />
+                                ) : (
+                                    <div className="w-24 h-24 rounded-full bg-white/20 flex items-center justify-center text-white font-bold text-3xl border-4 border-white/30 shadow-lg">
+                                        {selectedStudent.name.charAt(0)}
+                                    </div>
+                                )}
+                                <div>
+                                    <h2 className="text-2xl font-bold">{selectedStudent.name}</h2>
+                                    <p className="text-indigo-100">{selectedStudent.registration_number}</p>
+                                    <div className="flex gap-4 mt-2 text-sm">
+                                        <span>{selectedStudent.course} - {selectedStudent.branch}</span>
+                                        <span>Year {selectedStudent.year}</span>
+                                        <span>Batch {selectedStudent.batch}</span>
+                                    </div>
                                 </div>
                             </div>
                             <button onClick={() => setSelectedStudent(null)} className="text-white/80 hover:text-white">

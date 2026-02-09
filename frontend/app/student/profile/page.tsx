@@ -5,6 +5,7 @@ import { FiUser, FiBook, FiBriefcase, FiCode, FiAward, FiFileText, FiGlobe, FiSt
 
 interface ProfileData {
     id: string;
+    profile_photo_url: string | null;
     name: string;
     registration_number: string;
     email: string;
@@ -489,6 +490,36 @@ function BasicDetailsSection({ profile, onSave, saving, setSaving, showSuccess }
         batch: profile.batch || ''
     });
 
+    const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        setSaving('photo');
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            // Direct fetch since studentApi might not have this method yet
+            const token = localStorage.getItem('token');
+            const res = await fetch('http://localhost:8000/api/student/profile/photo', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                },
+                body: formData
+            });
+
+            if (!res.ok) throw new Error('Upload failed');
+
+            await onSave();
+            showSuccess('photo');
+        } catch (err) {
+            alert('Failed to upload photo');
+        } finally {
+            setSaving(null);
+        }
+    };
+
     const handleSave = async () => {
         setSaving('basic');
         try {
@@ -520,6 +551,46 @@ function BasicDetailsSection({ profile, onSave, saving, setSaving, showSuccess }
                         <><FiSave /> Save Changes</>
                     )}
                 </button>
+            </div>
+
+            {/* Photo Upload Section */}
+            <div className="card p-6 mb-6 flex items-center gap-6">
+                <div className="relative group">
+                    <div className="w-24 h-24 rounded-full overflow-hidden bg-gray-200 border-2 border-white shadow-md">
+                        {profile.profile_photo_url ? (
+                            <img
+                                src={`http://localhost:8000${profile.profile_photo_url}`}
+                                alt="Profile"
+                                className="w-full h-full object-cover"
+                            />
+                        ) : (
+                            <div className="w-full h-full flex items-center justify-center text-gray-400">
+                                <FiUser className="w-10 h-10" />
+                            </div>
+                        )}
+
+                        {/* Overlay with upload icon */}
+                        <label className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
+                            <FiUpload className="text-white w-6 h-6" />
+                            <input
+                                type="file"
+                                className="hidden"
+                                accept="image/*"
+                                onChange={handlePhotoUpload}
+                                disabled={saving === 'photo'}
+                            />
+                        </label>
+                    </div>
+                    {saving === 'photo' && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-white/80 rounded-full">
+                            <span className="animate-spin text-indigo-600">⟳</span>
+                        </div>
+                    )}
+                </div>
+                <div>
+                    <h3 className="font-semibold text-gray-900">Profile Photo</h3>
+                    <p className="text-sm text-gray-500 mb-2">Upload a professional photo (JPG, PNG). Max 2MB.</p>
+                </div>
             </div>
 
             {/* Read-only section */}

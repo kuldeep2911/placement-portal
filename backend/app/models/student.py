@@ -130,6 +130,7 @@ class Student(Base):
     # Format: [{"id": "uuid", "activity": "...", "organization": "...", "role": "...", "start_date": "...", "end_date": "...", "description": "..."}]
     
     # Documents & links
+    profile_photo_url = Column(String(500), nullable=True)
     resume_url = Column(String(500), nullable=True)
     resume_uploaded_at = Column(DateTime, nullable=True)
     github_url = Column(String(255), nullable=True)
@@ -178,7 +179,8 @@ class Student(Base):
     def calculate_profile_completion(self) -> int:
         """Calculate profile completion percentage based on all sections."""
         fields = [
-            # Basic details (15%)
+            # Basic details (20%)
+            (self.profile_photo_url is not None, 5),
             (self.date_of_birth is not None and self.gender is not None, 5),
             (self.phone is not None, 5),
             (self.linkedin_url is not None or self.github_url is not None, 5),
@@ -200,7 +202,7 @@ class Student(Base):
             (len(self.competitions or []) > 0 or len(self.olympiads or []) > 0, 5),
             (len(self.patents or []) > 0 or len(self.publications or []) > 0, 5),
             
-            # Resume (15%)
-            (self.resume_url is not None, 15),
+            # Resume (10%)
+            (self.resume_url is not None, 10),
         ]
         return sum(weight for condition, weight in fields if condition)

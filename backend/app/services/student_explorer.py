@@ -279,6 +279,7 @@ class StudentExplorerService:
                     "year": student.year,
                     "cgpa": float(student.cgpa) if student.cgpa else None,
                     "email": student.email,
+                    "profile_photo_url": student.profile_photo_url,
                     "skills": student.skills or [],
                     "projects": student.projects or [],
                     "internships": student.internships or [],
@@ -365,6 +366,7 @@ class StudentExplorerService:
                 "year": student.year,
                 "cgpa": float(student.cgpa) if student.cgpa else None,
                 "email": student.email,
+                "profile_photo_url": student.profile_photo_url,
                 "relevance": "Fallback",
                 "final_score": float(student.cgpa) if student.cgpa else 0
             })
@@ -423,6 +425,7 @@ class StudentExplorerService:
                 "active_backlogs": student.active_backlogs,
                 "gender": student.gender,
                 "date_of_birth": student.date_of_birth.isoformat() if student.date_of_birth else None,
+                "profile_photo_url": student.profile_photo_url,
                 "education_10th": student.education_10th or {},
                 "education_12th": student.education_12th or {},
                 "skills": student.skills or [],

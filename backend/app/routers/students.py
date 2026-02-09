@@ -449,6 +449,51 @@ async def upload_resume(
     return {"url": student.resume_url, "uploaded_at": student.resume_uploaded_at}
 
 
+@router.post("/profile/photo")
+async def upload_photo(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_student_user)
+):
+    """Upload profile photo (JPG/PNG/WEBP)."""
+    student = await get_student_profile(db, current_user.id)
+    
+    if student.is_profile_frozen:
+        raise HTTPException(status_code=403, detail="Profile is frozen")
+    
+    # Validate file type
+    allowed_extensions = ['.jpg', '.jpeg', '.png', '.webp']
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in allowed_extensions:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Only image files are allowed: {', '.join(allowed_extensions)}"
+        )
+    
+    # Read file content
+    content = await file.read()
+    
+    # Create StoredFile record
+    stored_file = StoredFile(
+        filename=f"photo_{current_user.id}_{file.filename}",
+        content_type=file.content_type or 'application/octet-stream',
+        data=content,
+        size_bytes=len(content),
+        owner_id=current_user.id
+    )
+    db.add(stored_file)
+    await db.commit()
+    await db.refresh(stored_file)
+    
+    # Update student record
+    student.profile_photo_url = f"/api/files/{stored_file.id}"
+    student.profile_completion = student.calculate_profile_completion()
+    student.updated_at = datetime.utcnow()
+    await db.commit()
+    
+    return {"url": student.profile_photo_url}
+
+
 @router.post("/profile/upload")
 async def upload_document(
     file: UploadFile = File(...),
