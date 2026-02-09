@@ -25,6 +25,8 @@ export default function LoginPage() {
             // Redirect based on role
             if (user.role === 'student') {
                 router.push('/student/dashboard')
+            } else if (user.role === 'department_admin') {
+                router.push('/department-admin/dashboard')
             } else {
                 router.push('/admin/dashboard')
             }

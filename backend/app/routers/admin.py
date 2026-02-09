@@ -6,13 +6,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
 
 from app.database import get_db
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.models.job import Job, JobStatus
 from app.models.student import Student
 from app.models.enrollment import Enrollment, EnrollmentStatus
 from app.schemas.job import JobCreate, JobUpdate, JobResponse
 from app.schemas.enrollment import ShortlistRequest, RankingListResponse
-from app.core.auth import get_admin_user
+from app.core.auth import get_admin_user, get_full_admin
 from app.services.onboarding import get_onboarding_service
 from app.services.ranking import get_ranking_service
 from app.services.export import get_export_service
@@ -72,7 +72,7 @@ async def download_template(
 async def upload_students(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_admin_user)
+    current_user: User = Depends(get_full_admin)  # Only full admins can upload students
 ):
     """Bulk upload students from CSV/Excel."""
     content = await file.read()
@@ -98,7 +98,7 @@ async def upload_students(
 async def process_students(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_admin_user)
+    current_user: User = Depends(get_full_admin)  # Only full admins can process students
 ):
     """Process uploaded students and send activation emails."""
     content = await file.read()
@@ -168,7 +168,7 @@ async def get_upload_history(
 async def add_individual_student(
     data: dict,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_admin_user)
+    current_user: User = Depends(get_full_admin)  # Only full admins can add students
 ):
     """Add an individual student."""
     from app.models.user import User as UserModel, UserRole
@@ -254,7 +254,7 @@ async def add_individual_student(
 async def create_job(
     data: JobCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_admin_user)
+    current_user: User = Depends(get_full_admin)  # Only full admins can create jobs
 ):
     """Create a new job posting."""
     try:
@@ -319,7 +319,7 @@ async def list_jobs(
 async def publish_job(
     job_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_admin_user)
+    current_user: User = Depends(get_full_admin)  # Only full admins can publish jobs
 ):
     """Publish a job."""
     result = await db.execute(select(Job).where(Job.id == job_id))
@@ -338,7 +338,7 @@ async def publish_job(
 async def delete_job(
     job_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_admin_user)
+    current_user: User = Depends(get_full_admin)  # Only full admins can delete jobs
 ):
     """Delete a job and all its enrollments."""
     from app.models.enrollment import Enrollment
@@ -383,6 +383,10 @@ async def get_rankings(
                  print(f"DEBUG: Student ID {e.student_id} not found for enrollment {e.id}")
                  continue
             
+            # Security check: skip if student not in admin's branch
+            if current_user.role == UserRole.DEPARTMENT_ADMIN and student.branch != current_user.department_branch:
+                continue
+
             print(f"DEBUG: Student data - Name: {student.name}, Course: {student.course}, Year: {student.year}, Batch: {student.batch}, CGPA: {student.cgpa}, Email: {student.email}")
                  
             result.append({
@@ -426,9 +430,18 @@ async def shortlist_candidates(
     """Shortlist selected candidates."""
     from datetime import datetime
     
+    # helper to build query with security check
+    def get_enrollment_query(eid):
+        query = select(Enrollment).join(Student, Enrollment.student_id == Student.id).where(Enrollment.id == eid)
+        if current_user.role == UserRole.DEPARTMENT_ADMIN:
+             query = query.where(Student.branch == current_user.department_branch)
+        return query
+
     for eid in data.enrollment_ids:
-        result = await db.execute(select(Enrollment).where(Enrollment.id == eid))
+        query = get_enrollment_query(eid)
+        result = await db.execute(query)
         enrollment = result.scalar_one_or_none()
+        
         if enrollment:
             # If already selected, just update shortlisted_at if missing
             if enrollment.status == EnrollmentStatus.SELECTED:
@@ -454,8 +467,14 @@ async def select_candidates(
     
     count = 0
     for eid in data.enrollment_ids:
-        result = await db.execute(select(Enrollment).where(Enrollment.id == eid))
+        # Security check: join with Student and filter by branch if dept admin
+        query = select(Enrollment).join(Student, Enrollment.student_id == Student.id).where(Enrollment.id == eid)
+        if current_user.role == UserRole.DEPARTMENT_ADMIN:
+             query = query.where(Student.branch == current_user.department_branch)
+             
+        result = await db.execute(query)
         enrollment = result.scalar_one_or_none()
+        
         if enrollment:
             enrollment.status = EnrollmentStatus.SELECTED
             enrollment.selected_at = datetime.utcnow()
@@ -479,8 +498,14 @@ async def revert_to_shortlisted(
     
     count = 0
     for eid in data.enrollment_ids:
-        result = await db.execute(select(Enrollment).where(Enrollment.id == eid))
+        # Security check
+        query = select(Enrollment).join(Student, Enrollment.student_id == Student.id).where(Enrollment.id == eid)
+        if current_user.role == UserRole.DEPARTMENT_ADMIN:
+             query = query.where(Student.branch == current_user.department_branch)
+             
+        result = await db.execute(query)
         enrollment = result.scalar_one_or_none()
+        
         if enrollment and enrollment.status in [EnrollmentStatus.SELECTED, EnrollmentStatus.REJECTED]:
             enrollment.status = EnrollmentStatus.SHORTLISTED
             enrollment.selected_at = None  # Clear selected timestamp
@@ -502,8 +527,14 @@ async def revert_to_applied(
     """Revert candidates back to enrolled (applied) status."""
     count = 0
     for eid in data.enrollment_ids:
-        result = await db.execute(select(Enrollment).where(Enrollment.id == eid))
+        # Security check
+        query = select(Enrollment).join(Student, Enrollment.student_id == Student.id).where(Enrollment.id == eid)
+        if current_user.role == UserRole.DEPARTMENT_ADMIN:
+             query = query.where(Student.branch == current_user.department_branch)
+        
+        result = await db.execute(query)
         enrollment = result.scalar_one_or_none()
+        
         if enrollment and enrollment.status != EnrollmentStatus.ENROLLED:
             enrollment.status = EnrollmentStatus.ENROLLED
             enrollment.shortlisted_at = None  # Clear shortlisted timestamp
@@ -525,8 +556,14 @@ async def reject_candidates(
     
     count = 0
     for eid in data.enrollment_ids:
-        result = await db.execute(select(Enrollment).where(Enrollment.id == eid))
+        # Security check
+        query = select(Enrollment).join(Student, Enrollment.student_id == Student.id).where(Enrollment.id == eid)
+        if current_user.role == UserRole.DEPARTMENT_ADMIN:
+             query = query.where(Student.branch == current_user.department_branch)
+        
+        result = await db.execute(query)
         enrollment = result.scalar_one_or_none()
+        
         if enrollment:
             # If student was shortlisted before, preserve the shortlisted_at flag
             # Also set shortlisted_at if they're being rejected after shortlisting process
@@ -583,11 +620,17 @@ async def select_by_upload(
         raise HTTPException(status_code=400, detail="File must have 'Registration Number' column")
     
     # Get all enrollments for this job
-    enrollments_result = await db.execute(
+    query = (
         select(Enrollment, Student)
         .join(Student, Enrollment.student_id == Student.id)
         .where(Enrollment.job_id == job_id)
     )
+    
+    # Security check: Filter by branch for dept admins
+    if current_user.role == UserRole.DEPARTMENT_ADMIN:
+        query = query.where(Student.branch == current_user.department_branch)
+        
+    enrollments_result = await db.execute(query)
     
     updated_count = 0
     rejected_count = 0
@@ -712,7 +755,7 @@ async def get_students(
 async def delete_student(
     student_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_admin_user)
+    current_user: User = Depends(get_full_admin)  # Only full admins can delete students
 ):
     """Delete student and their user account."""
     try:

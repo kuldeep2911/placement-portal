@@ -140,10 +140,12 @@ class StudentExplorerService:
         self, 
         query: str, 
         page: int = 1, 
-        page_size: int = 20
+        page_size: int = 20,
+        branch_filter: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Main search method: Parse query with Groq, apply SQL filters.
+        branch_filter: If provided, only returns students from this branch (for department admins)
         """
         try:
             # Step 1: Parse query with Groq LLM
@@ -154,12 +156,15 @@ class StudentExplorerService:
             stmt = select(Student)
             conditions = []
             
+            # Apply branch filter for department admins (overrides any branch in query)
+            if branch_filter:
+                conditions.append(Student.branch == branch_filter)
+            elif filters.branch:
+                conditions.append(Student.branch.ilike(f"%{filters.branch}%"))
+            
             # Basic field filtering
             if filters.name:
                 conditions.append(Student.name.ilike(f"%{filters.name}%"))
-            
-            if filters.branch:
-                conditions.append(Student.branch.ilike(f"%{filters.branch}%"))
             
             if filters.course:
                 conditions.append(Student.course.ilike(f"%{filters.course}%"))

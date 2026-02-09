@@ -54,6 +54,7 @@ class UserResponse(BaseModel):
     id: UUID
     email: str
     role: str
+    department_branch: Optional[str] = None  # For department admins
     is_active: bool
     created_at: datetime
     last_login: Optional[datetime] = None

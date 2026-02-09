@@ -1,4 +1,5 @@
 'use client'
+import { useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/store'
@@ -20,6 +21,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const pathname = usePathname()
     const router = useRouter()
     const { user, logout } = useAuthStore()
+
+    // Redirect department_admin users to their portal
+    useEffect(() => {
+        if (user?.role === 'department_admin') {
+            router.push('/department-admin/dashboard')
+        }
+    }, [user, router])
 
     const handleLogout = () => {
         logout()

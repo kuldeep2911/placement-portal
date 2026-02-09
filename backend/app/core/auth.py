@@ -75,7 +75,7 @@ def require_role(allowed_roles: List[UserRole]):
     Usage:
         @router.get("/admin-only")
         async def admin_endpoint(
-            user: User = Depends(require_role([UserRole.SUPER_ADMIN]))
+            user: User = Depends(require_role([UserRole.ADMIN]))
         ):
             ...
     """
@@ -92,12 +92,16 @@ def require_role(allowed_roles: List[UserRole]):
     return role_checker
 
 
-# Convenience dependencies for common role checks
+# ============== Admin Dependencies ==============
+
 async def get_admin_user(
     current_user: User = Depends(get_current_active_user)
 ) -> User:
-    """Require admin role (super_admin or placement_admin)."""
-    if current_user.role not in [UserRole.SUPER_ADMIN, UserRole.PLACEMENT_ADMIN]:
+    """
+    Require any admin role (full admin or department admin).
+    Use for read operations that both admin types can access.
+    """
+    if current_user.role not in [UserRole.ADMIN, UserRole.DEPARTMENT_ADMIN]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin access required",
@@ -105,14 +109,37 @@ async def get_admin_user(
     return current_user
 
 
-async def get_super_admin(
+async def get_full_admin(
     current_user: User = Depends(get_current_active_user)
 ) -> User:
-    """Require super admin role."""
-    if current_user.role != UserRole.SUPER_ADMIN:
+    """
+    Require full admin role only.
+    Use for write operations (create/edit students, jobs, etc).
+    """
+    if current_user.role != UserRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Super admin access required",
+            detail="Full admin access required",
+        )
+    return current_user
+
+
+async def get_department_admin(
+    current_user: User = Depends(get_current_active_user)
+) -> User:
+    """
+    Require department admin role.
+    Returns user with department_branch info for filtering.
+    """
+    if current_user.role != UserRole.DEPARTMENT_ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Department admin access required",
+        )
+    if not current_user.department_branch:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Department admin has no branch assigned",
         )
     return current_user
 
@@ -127,3 +154,4 @@ async def get_student_user(
             detail="Student access required",
         )
     return current_user
+

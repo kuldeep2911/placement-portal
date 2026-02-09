@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 import { adminApi } from '@/lib/api'
-import { Users, CheckCircle, Download, Search, Upload, UserCheck, UserX, X, Briefcase, FileSpreadsheet, ChevronDown, ChevronRight, Filter } from 'lucide-react'
+import { Users, CheckCircle, Download, Search, Upload, X, Briefcase, FileSpreadsheet, ChevronDown, ChevronRight, Filter } from 'lucide-react'
 
 // Available export columns with hierarchical structure
 const EXPORT_COLUMNS = {
@@ -124,8 +124,11 @@ export default function ShortlistsPage() {
         setLoading(true)
         try {
             const res = await adminApi.getRankings(selectedJob)
+            // In Shortlisting tab, show 'enrolled' (applied), 'shortlisted', and 'selected' statuses
+            // 'selected' students are shown here as 'Shortlisted' since they were shortlisted before selection
+            // Only 'rejected' students are excluded (they are only shown in Selections tab)
             const filteredCandidates = res.data.rankings.filter(
-                (c: any) => c.status === 'enrolled' || c.status === 'shortlisted' || c.status === 'selected' || c.status === 'rejected'
+                (c: any) => c.status === 'enrolled' || c.status === 'shortlisted' || c.status === 'selected'
             )
             setCandidates(filteredCandidates)
             setSelectedIds(new Set())
@@ -326,10 +329,8 @@ export default function ShortlistsPage() {
     )
 
     const enrolledCount = candidates.filter(c => c.status === 'enrolled').length
-
+    // Count both 'shortlisted' and 'selected' as shortlisted (selected students were shortlisted first)
     const shortlistedCount = candidates.filter(c => c.status === 'shortlisted' || c.status === 'selected').length
-    const selectedCount = candidates.filter(c => c.status === 'selected').length
-    const rejectedCount = candidates.filter(c => c.status === 'rejected').length
 
     return (
         <div className="max-w-7xl mx-auto p-6 space-y-6">
@@ -424,14 +425,23 @@ export default function ShortlistsPage() {
             </div>
 
             {/* Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="card p-4 flex items-center gap-4">
+                    <div className="p-3 rounded-xl bg-gray-100">
+                        <Users className="w-6 h-6 text-gray-600" />
+                    </div>
+                    <div>
+                        <p className="text-2xl font-bold text-gray-900">{candidates.length}</p>
+                        <p className="text-sm text-gray-500">Total</p>
+                    </div>
+                </div>
                 <div className="card p-4 flex items-center gap-4">
                     <div className="p-3 rounded-xl bg-blue-100">
                         <Users className="w-6 h-6 text-blue-600" />
                     </div>
                     <div>
-                        <p className="text-2xl font-bold text-gray-900">{candidates.length}</p>
-                        <p className="text-sm text-gray-500">Total</p>
+                        <p className="text-2xl font-bold text-gray-900">{enrolledCount}</p>
+                        <p className="text-sm text-gray-500">Applied</p>
                     </div>
                 </div>
                 <div className="card p-4 flex items-center gap-4">
@@ -441,24 +451,6 @@ export default function ShortlistsPage() {
                     <div>
                         <p className="text-2xl font-bold text-gray-900">{shortlistedCount}</p>
                         <p className="text-sm text-gray-500">Shortlisted</p>
-                    </div>
-                </div>
-                <div className="card p-4 flex items-center gap-4">
-                    <div className="p-3 rounded-xl bg-green-100">
-                        <UserCheck className="w-6 h-6 text-green-600" />
-                    </div>
-                    <div>
-                        <p className="text-2xl font-bold text-gray-900">{selectedCount}</p>
-                        <p className="text-sm text-gray-500">Selected</p>
-                    </div>
-                </div>
-                <div className="card p-4 flex items-center gap-4">
-                    <div className="p-3 rounded-xl bg-red-100">
-                        <UserX className="w-6 h-6 text-red-600" />
-                    </div>
-                    <div>
-                        <p className="text-2xl font-bold text-gray-900">{rejectedCount}</p>
-                        <p className="text-sm text-gray-500">Rejected</p>
                     </div>
                 </div>
             </div>
@@ -530,20 +522,12 @@ export default function ShortlistsPage() {
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="flex gap-1 flex-wrap">
-                                                {(candidate.status === 'selected') && (
-                                                    <span className="px-2 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-700">
-                                                        Shortlisted
-                                                    </span>
-                                                )}
-                                                <span className={`px-2 py-1 text-xs font-medium rounded-full
-                                                    ${candidate.status === 'selected' ? 'bg-green-100 text-green-700' :
-                                                        candidate.status === 'shortlisted' ? 'bg-yellow-100 text-yellow-700' :
-                                                            candidate.status === 'rejected' ? 'bg-red-100 text-red-700' :
-                                                                'bg-gray-100 text-gray-700'}`}>
-                                                    {candidate.status === 'enrolled' ? 'Applied' : candidate.status.charAt(0).toUpperCase() + candidate.status.slice(1)}
-                                                </span>
-                                            </div>
+                                            {/* In shortlisting tab: 'enrolled' shows as Applied, 'shortlisted' and 'selected' both show as Shortlisted */}
+                                            <span className={`px-2 py-1 text-xs font-medium rounded-full
+                                                ${(candidate.status === 'shortlisted' || candidate.status === 'selected') ? 'bg-yellow-100 text-yellow-700' :
+                                                    'bg-blue-100 text-blue-700'}`}>
+                                                {candidate.status === 'enrolled' ? 'Applied' : 'Shortlisted'}
+                                            </span>
                                         </td>
                                     </tr>
                                 ))}

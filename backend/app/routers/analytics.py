@@ -1,9 +1,10 @@
-"""Analytics Router - Dashboard analytics"""
+"""Analytics Router - Dashboard analytics with branch filtering for department admins"""
+from typing import Optional
 from fastapi import APIRouter, Depends, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.models.file import StoredFile
 from app.core.auth import get_admin_user
 from app.services.analytics import get_analytics_service
@@ -11,14 +12,22 @@ from app.services.analytics import get_analytics_service
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
 
+def get_branch_filter(user: User) -> Optional[str]:
+    """Get branch filter for department admins. Returns None for full admins."""
+    if user.role == UserRole.DEPARTMENT_ADMIN:
+        return user.department_branch
+    return None
+
+
 @router.get("/dashboard")
 async def get_dashboard(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_admin_user)
 ):
-    """Get dashboard overview stats."""
+    """Get dashboard overview stats. Department admins see branch-specific stats."""
     service = get_analytics_service(db)
-    return await service.get_dashboard_stats()
+    branch_filter = get_branch_filter(current_user)
+    return await service.get_dashboard_stats(branch_filter=branch_filter)
 
 
 @router.get("/skills/distribution")
@@ -26,9 +35,10 @@ async def get_skill_distribution(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_admin_user)
 ):
-    """Get skill distribution across students."""
+    """Get skill distribution across students. Department admins see branch-specific data."""
     service = get_analytics_service(db)
-    return await service.get_skill_distribution()
+    branch_filter = get_branch_filter(current_user)
+    return await service.get_skill_distribution(branch_filter=branch_filter)
 
 
 @router.get("/skills/demand")
@@ -46,9 +56,10 @@ async def get_recent_activity(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_admin_user)
 ):
-    """Get recent platform activity."""
+    """Get recent platform activity. Department admins see branch-specific activity."""
     service = get_analytics_service(db)
-    return await service.get_recent_activity()
+    branch_filter = get_branch_filter(current_user)
+    return await service.get_recent_activity(branch_filter=branch_filter)
 
 
 # --- JD Analysis Endpoints ---
@@ -155,7 +166,8 @@ async def get_skill_gap_analysis(
 ):
     """Get skill gap analysis report."""
     service = get_analytics_service(db)
-    return await service.get_skill_gap_analysis(year)
+    branch_filter = get_branch_filter(current_user)
+    return await service.get_skill_gap_analysis(year, branch_filter=branch_filter)
 
 
 @router.get("/trends")

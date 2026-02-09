@@ -14,8 +14,8 @@ from app.database import Base
 
 class UserRole(str, PyEnum):
     """User role enumeration."""
-    SUPER_ADMIN = "super_admin"
-    PLACEMENT_ADMIN = "placement_admin"
+    ADMIN = "admin"  # Full access (placement team)
+    DEPARTMENT_ADMIN = "department_admin"  # Branch-limited access
     STUDENT = "student"
 
 
@@ -24,8 +24,8 @@ class User(Base):
     User model for authentication and authorization.
     
     Supports three roles:
-    - Super Admin: Full system access (Placement Head)
-    - Placement Admin: Manage jobs, students, rankings
+    - Admin: Full system access (Placement team - multiple admins)
+    - Department Admin: Branch-limited access (one per branch)
     - Student: Profile management, job applications
     """
     __tablename__ = "users"
@@ -33,7 +33,10 @@ class User(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     email = Column(String(255), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=True)  # Null until activation
-    role = Column(Enum(UserRole), nullable=False, default=UserRole.STUDENT)
+    role = Column(Enum(UserRole, values_callable=lambda x: [e.value for e in x]), nullable=False, default=UserRole.STUDENT)
+    
+    # Department admin specific - branch they manage
+    department_branch = Column(String(100), nullable=True, index=True)  # e.g., "CSE", "AIML"
     
     # Account status
     is_active = Column(Boolean, default=False)  # Activated after email verification

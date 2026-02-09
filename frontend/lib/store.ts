@@ -3,8 +3,9 @@ import { create } from 'zustand'
 interface User {
     id: string
     email: string
-    role: 'super_admin' | 'placement_admin' | 'student'
+    role: 'admin' | 'department_admin' | 'student'  // Updated roles
     is_active: boolean
+    department_branch?: string  // For department admins
 }
 
 interface AuthState {
@@ -12,6 +13,7 @@ interface AuthState {
     token: string | null
     isLoading: boolean
     login: (token: string, user: User) => void
+    setAuth: (token: string, user: User) => void  // Alias for login
     logout: () => void
     setLoading: (loading: boolean) => void
 }
@@ -22,6 +24,15 @@ export const useAuthStore = create<AuthState>((set) => ({
     isLoading: true,
 
     login: (token, user) => {
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('token', token)
+            localStorage.setItem('user', JSON.stringify(user))
+        }
+        set({ token, user, isLoading: false })
+    },
+
+    // Alias for login - used in some login pages
+    setAuth: (token, user) => {
         if (typeof window !== 'undefined') {
             localStorage.setItem('token', token)
             localStorage.setItem('user', JSON.stringify(user))

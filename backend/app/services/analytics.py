@@ -15,25 +15,45 @@ class AnalyticsService:
     def __init__(self, db: AsyncSession):
         self.db = db
     
-    async def get_dashboard_stats(self) -> Dict:
+    async def get_dashboard_stats(self, branch_filter: Optional[str] = None) -> Dict:
         """Get overview dashboard statistics."""
-        # Total students
-        total_students = await self.db.scalar(
-            select(func.count()).select_from(User).where(User.role == UserRole.STUDENT)
+        # Query builders
+        student_query = select(func.count()).select_from(User).where(User.role == UserRole.STUDENT)
+        active_student_query = select(func.count()).select_from(User).where(
+            User.role == UserRole.STUDENT, User.is_active == True
         )
-        active_students = await self.db.scalar(
-            select(func.count()).select_from(User).where(
-                User.role == UserRole.STUDENT, User.is_active == True
+        
+        # Apply branch filter if provided
+        if branch_filter:
+            # We need to join with Student table to filter by branch
+            # Note: This assumes User -> Student relationship exists and is populated
+            student_query = select(func.count()).select_from(User).join(Student).where(
+                User.role == UserRole.STUDENT,
+                Student.branch == branch_filter
             )
-        )
-        # Active jobs
+            active_student_query = select(func.count()).select_from(User).join(Student).where(
+                User.role == UserRole.STUDENT,
+                User.is_active == True,
+                Student.branch == branch_filter
+            )
+            
+        # Total students
+        total_students = await self.db.scalar(student_query)
+        
+        # Active students
+        active_students = await self.db.scalar(active_student_query)
+        
+        # Active jobs (jobs are not branch specific usually, but if needed we can add filter)
+        # For now, department admins see all active jobs
         active_jobs = await self.db.scalar(
             select(func.count()).select_from(Job).where(Job.status == JobStatus.ACTIVE)
         )
         # Average trust score
-        avg_trust = await self.db.scalar(
-            select(func.avg(Student.trust_score))
-        ) or 0
+        trust_query = select(func.avg(Student.trust_score))
+        if branch_filter:
+            trust_query = trust_query.where(Student.branch == branch_filter)
+            
+        avg_trust = await self.db.scalar(trust_query) or 0
         
         return {
             "total_students": total_students or 0,
@@ -43,9 +63,13 @@ class AnalyticsService:
             "enrollment_rate": round((active_students or 0) / max(total_students or 1, 1) * 100, 1)
         }
     
-    async def get_skill_distribution(self) -> List[Dict]:
+    async def get_skill_distribution(self, branch_filter: Optional[str] = None) -> List[Dict]:
         """Get skill distribution across students."""
-        result = await self.db.execute(select(Student.skills))
+        query = select(Student.skills)
+        if branch_filter:
+            query = query.where(Student.branch == branch_filter)
+            
+        result = await self.db.execute(query)
         skill_counts = {}
         
         for (skills,) in result.fetchall():
@@ -71,18 +95,23 @@ class AnalyticsService:
         sorted_demand = sorted(demand_counts.items(), key=lambda x: x[1], reverse=True)
         return [{"name": name, "demand": count} for name, count in sorted_demand[:15]]
     
-    async def get_recent_activity(self, limit: int = 10) -> List[Dict]:
+    async def get_recent_activity(self, limit: int = 10, branch_filter: Optional[str] = None) -> List[Dict]:
         """Get recent platform activity."""
         activities = []
         
         # Recent enrollments
-        enrollments = await self.db.execute(
+        query = (
             select(Enrollment, Student, Job)
             .join(Student, Enrollment.student_id == Student.id)
             .join(Job, Enrollment.job_id == Job.id)
             .order_by(Enrollment.enrolled_at.desc())
             .limit(5)
         )
+        
+        if branch_filter:
+            query = query.where(Student.branch == branch_filter)
+            
+        enrollments = await self.db.execute(query)
         for e, s, j in enrollments.fetchall():
             activities.append({
                 "type": "enrollment",
@@ -92,14 +121,14 @@ class AnalyticsService:
         
         return activities[:limit]
 
-    async def get_skill_gap_analysis(self, year: Optional[int] = None) -> Dict:
+    async def get_skill_gap_analysis(self, year: Optional[int] = None, branch_filter: Optional[str] = None) -> Dict:
         """
         Analyze skill gap between market demand (Job Descriptions) and student supply.
         Returns supply vs demand comparison for top skills.
         """
         from app.models.job_descriptions import JobDescription
         
-        # 1. Get Market Demand from JDs
+        # 1. Get Market Demand from JDs (Market demand is global, not branch specific)
         query = select(JobDescription.skills_extracted)
         if year:
             query = query.where(JobDescription.year == year)
@@ -132,6 +161,9 @@ class AnalyticsService:
         
         # 2. Get Student Supply
         student_query = select(Student.skills)
+        if branch_filter:
+            student_query = student_query.where(Student.branch == branch_filter)
+            
         if year:
             # Approximate current year mapping
             # current_year = datetime.now().year
