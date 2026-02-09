@@ -117,7 +117,9 @@ async def list_all_students(
                 "branch": s.branch,
                 "course": s.course,
                 "year": s.year,
+                "batch": s.batch,
                 "cgpa": float(s.cgpa) if s.cgpa is not None else None,
+                "profile_photo_url": s.profile_photo_url,
             }
             for s in students
         ]

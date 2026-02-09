@@ -209,9 +209,46 @@ export default function StudentExplorerPage() {
     const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set(Object.keys(EXPORT_COLUMNS)))
     const [exporting, setExporting] = useState(false)
 
+    // Batch filter state
+    const [batchFilter, setBatchFilter] = useState<string>('')
+
+    // Generate batch options (current year - 4 to current year + 4)
+    const currentYear = new Date().getFullYear()
+    const batchOptions = Array.from({ length: 9 }, (_, i) => currentYear - 4 + i)
+
     useEffect(() => {
         loadInitialData()
     }, [])
+
+    // Trigger search when batch filter changes
+    useEffect(() => {
+        if (batchFilter) {
+            // Search with batch filter
+            const searchWithBatch = async () => {
+                setLoading(true)
+                setPage(1)
+                setSelectedIds(new Set())
+                try {
+                    // Use batch filter in the search query
+                    const searchQuery = query.trim()
+                        ? `${query.trim()} batch ${batchFilter}`
+                        : `batch ${batchFilter}`
+                    const res = await studentExplorerApi.search(searchQuery, 1, pageSize)
+                    setResults(res.data)
+                } catch (err) {
+                    console.error('Batch filter search failed', err)
+                } finally {
+                    setLoading(false)
+                }
+            }
+            searchWithBatch()
+        } else {
+            // No batch filter, reload normal data
+            if (!query.trim()) {
+                loadInitialData()
+            }
+        }
+    }, [batchFilter])
 
     const loadInitialData = async () => {
         try {
@@ -314,6 +351,7 @@ export default function StudentExplorerPage() {
 
     const toggleSelectAll = () => {
         if (!results) return
+        // Results are already filtered by backend
         if (selectedIds.size === results.results.length) {
             setSelectedIds(new Set())
         } else {
@@ -395,6 +433,9 @@ export default function StudentExplorerPage() {
         }
     }
 
+    // Results are already filtered by backend when batch filter is applied
+    const filteredStudents = results?.results || []
+
     const FilterBadge = ({ label, value }: { label: string; value: any }) => (
         <div className="flex items-center gap-1 px-2 py-1 bg-indigo-100 text-indigo-700 rounded-full text-sm">
             <span className="font-medium">{label}:</span>
@@ -452,6 +493,32 @@ export default function StudentExplorerPage() {
                         <Search className="w-5 h-5" />
                         {loading ? 'Searching...' : 'Search'}
                     </button>
+                </div>
+
+                {/* Batch Filter */}
+                <div className="mt-3 flex items-center gap-4">
+                    <div className="flex items-center gap-2">
+                        <Filter className="w-4 h-4 text-gray-500" />
+                        <span className="text-sm font-medium text-gray-700">Filter by Batch:</span>
+                        <select
+                            value={batchFilter}
+                            onChange={(e) => setBatchFilter(e.target.value)}
+                            className="input py-1.5 text-sm min-w-[120px]"
+                        >
+                            <option value="">All Batches</option>
+                            {batchOptions.map((year) => (
+                                <option key={year} value={year.toString()}>{year}</option>
+                            ))}
+                        </select>
+                    </div>
+                    {batchFilter && (
+                        <span className="px-2 py-1 bg-indigo-100 text-indigo-700 rounded-full text-sm flex items-center gap-1">
+                            Batch: {batchFilter}
+                            <button onClick={() => setBatchFilter('')} className="ml-1 hover:text-indigo-900">
+                                <X className="w-3 h-3" />
+                            </button>
+                        </span>
+                    )}
                 </div>
 
                 {/* Example queries */}
@@ -525,7 +592,8 @@ export default function StudentExplorerPage() {
                     <>
                         <div className="p-4 border-b bg-gray-50 flex items-center justify-between">
                             <span className="text-sm text-gray-600">
-                                Showing {((results.page || 1) - 1) * (results.page_size || 20) + 1} - {Math.min((results.page || 1) * (results.page_size || 20), results.total_count || 0)} of {results.total_count || 0} students
+                                Showing {filteredStudents.length} of {results.total_count || 0} students
+                                {batchFilter && ` (filtered by batch ${batchFilter})`}
                             </span>
                         </div>
                         <div className="overflow-x-auto">
@@ -535,14 +603,14 @@ export default function StudentExplorerPage() {
                                         <th className="px-6 py-3 text-left">
                                             <input
                                                 type="checkbox"
-                                                checked={results.results.length > 0 && selectedIds.size === results.results.length}
+                                                checked={filteredStudents.length > 0 && selectedIds.size === filteredStudents.length}
                                                 onChange={toggleSelectAll}
                                                 className="rounded border-gray-300"
                                             />
                                         </th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Student</th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Course / Branch</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Year</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Batch</th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">CGPA</th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Relevance</th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Profile</th>
@@ -550,7 +618,7 @@ export default function StudentExplorerPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200">
-                                    {results.results.map((student) => (
+                                    {filteredStudents.map((student) => (
                                         <tr key={student.id} className={`hover:bg-gray-50 ${selectedIds.has(student.id) ? 'bg-indigo-50' : ''}`}>
                                             <td className="px-6 py-4">
                                                 <input
@@ -587,7 +655,7 @@ export default function StudentExplorerPage() {
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <span className="px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">
-                                                    Year {student.year}
+                                                    Batch {student.batch || 'N/A'}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
@@ -831,8 +899,7 @@ export default function StudentExplorerPage() {
                                     <p className="text-indigo-100">{selectedStudent.registration_number}</p>
                                     <div className="flex gap-4 mt-2 text-sm">
                                         <span>{selectedStudent.course} - {selectedStudent.branch}</span>
-                                        <span>Year {selectedStudent.year}</span>
-                                        <span>Batch {selectedStudent.batch}</span>
+                                        <span>Batch {selectedStudent.batch || 'N/A'}</span>
                                     </div>
                                 </div>
                             </div>
