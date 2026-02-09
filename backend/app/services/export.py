@@ -330,6 +330,13 @@ class ExportService:
                 langs = student.languages or []
                 row[f] = ", ".join(l.get("name", "") for l in langs if l.get("name"))
             
+            # CGPA as Percentage (CGPA * 10)
+            elif f == "cgpa_percentage":
+                if student.cgpa is not None:
+                    row[f] = f"{float(student.cgpa) * 10:.2f}%"
+                else:
+                    row[f] = ""
+            
             else:
                 row[f] = ""
         
