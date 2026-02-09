@@ -36,7 +36,6 @@ async def download_template(
         "name", 
         "email", 
         "branch", 
-        "year",
         "course",
         "cgpa", 
         "phone"
@@ -48,7 +47,6 @@ async def download_template(
         "John Doe", 
         "john.doe@muj.manipal.edu", 
         "Computer Science", 
-        4,
         "B.Tech",
         8.5, 
         "9876543210"
@@ -178,8 +176,7 @@ async def add_individual_student(
     from datetime import datetime, timedelta
     
     # Validate required fields
-    required = ["name", "email", "registration_number", "branch", "course"]
-    required_fields = ["name", "email", "registration_number", "branch", "cgpa", "year"]
+    required_fields = ["name", "email", "registration_number", "branch", "course"]
     for field in required_fields:
         if not data.get(field):
             raise HTTPException(status_code=400, detail=f"Missing required field: {field}")
@@ -225,7 +222,6 @@ async def add_individual_student(
         registration_number=data["registration_number"].upper(),
         branch=branch_val,
         course=data.get("course", "B.Tech").upper(),
-        year=int(data["year"]),
         phone=data.get("mobile_number"),
         cgpa=float(data["cgpa"]) if data.get("cgpa") else None,
         batch=data.get("batch", "").upper() if data.get("batch") else None

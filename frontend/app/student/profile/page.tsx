@@ -618,10 +618,6 @@ function BasicDetailsSection({ profile, onSave, saving, setSaving, showSuccess }
                         <div className="p-3 bg-gray-100 rounded-lg border text-gray-700">{profile.branch}</div>
                     </div>
                     <div>
-                        <label className="label">Current Year</label>
-                        <div className="p-3 bg-gray-100 rounded-lg border text-gray-700">{profile.year}</div>
-                    </div>
-                    <div>
                         <label className="label">Overall CGPA</label>
                         <div className="p-3 bg-gray-100 rounded-lg border text-gray-700">
                             {profile.cgpa ? `${profile.cgpa} / 10` : '-'}

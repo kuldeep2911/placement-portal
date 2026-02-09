@@ -18,7 +18,6 @@ interface StudentForm {
     registration_number: string
     branch: string
     course: string
-    year: string
     mobile_number: string
     cgpa: string
 }
@@ -29,7 +28,6 @@ const initialForm: StudentForm = {
     registration_number: '',
     branch: '',
     course: 'B.Tech',
-    year: '',
     mobile_number: '',
     cgpa: ''
 }
@@ -644,7 +642,7 @@ export default function StudentsPage() {
                                         />
                                     </div>
 
-                                    <div className="grid grid-cols-3 gap-4">
+                                    <div className="grid grid-cols-2 gap-4">
                                         <div>
                                             <label className="block text-sm font-medium text-gray-700 mb-1">
                                                 Branch <span className="text-red-500">*</span>
@@ -658,23 +656,6 @@ export default function StudentsPage() {
                                                 <option value="">Select Branch</option>
                                                 {BRANCHES.map(b => (
                                                     <option key={b} value={b}>{b}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                                Year <span className="text-red-500">*</span>
-                                            </label>
-                                            <select
-                                                value={form.year}
-                                                onChange={(e) => handleFormChange('year', e.target.value)}
-                                                className="input-field"
-                                                required
-                                            >
-                                                <option value="">Select</option>
-                                                {[1, 2, 3, 4, 5].map(y => (
-                                                    <option key={y} value={y}>{y}</option>
                                                 ))}
                                             </select>
                                         </div>
