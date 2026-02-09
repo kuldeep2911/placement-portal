@@ -100,6 +100,7 @@ class CertificationItem(BaseModel):
     expiry_date: Optional[str] = None
     credential_url: Optional[str] = None
     credential_id: Optional[str] = None
+    certificate_url: Optional[str] = None  # Uploaded certificate file URL
 
 
 class CompetitionItem(BaseModel):

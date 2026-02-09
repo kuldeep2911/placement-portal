@@ -1333,7 +1333,7 @@ function ReadOnlyAcademic({ profile }: { profile: StudentProfile }) {
                     <div><label className="text-xs font-semibold text-gray-500 uppercase">Percentage</label><div className="mt-1">{profile.education_12th?.percentage ? `${profile.education_12th.percentage}%` : '-'}</div></div>
                     {profile.education_12th?.marksheet_url && (
                         <div className="col-span-2 mt-2">
-                            <a href={profile.education_12th.marksheet_url} target="_blank" className="text-indigo-600 hover:underline flex items-center gap-2 text-sm"><FileSpreadsheet className="w-4 h-4" /> View 12th Marksheet</a>
+                            <a href={getFileUrl(profile.education_12th.marksheet_url)} target="_blank" className="text-indigo-600 hover:underline flex items-center gap-2 text-sm"><FileSpreadsheet className="w-4 h-4" /> View 12th Marksheet</a>
                         </div>
                     )}
                 </div>
