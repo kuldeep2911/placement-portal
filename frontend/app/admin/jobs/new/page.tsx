@@ -20,6 +20,7 @@ export default function NewJobPage() {
         min_cgpa: '6.0',
         max_backlogs: '0',
         eligible_branches: [] as string[],
+        eligible_batch: '',
         required_skills: [] as { name: string; weight: number }[],
         enrollment_deadline: '',
     })
@@ -197,6 +198,20 @@ export default function NewJobPage() {
                                 className="input"
                             />
                         </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Eligible Batch (Passing Out Year)</label>
+                        <input
+                            type="number"
+                            min="2020"
+                            max="2035"
+                            value={formData.eligible_batch}
+                            onChange={(e) => setFormData({ ...formData, eligible_batch: e.target.value })}
+                            className="input"
+                            placeholder="e.g. 2027"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">Only students with this passing out year can apply. Leave empty for all batches.</p>
                     </div>
 
                     <label className="block text-sm font-medium text-gray-700 mb-2">Eligible Branches</label>

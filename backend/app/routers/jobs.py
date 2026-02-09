@@ -313,6 +313,14 @@ async def enroll_in_job(
             print(f"DEBUG: Eligibility failed - Branch. Student: {student_branch}, Eligible: {job_branches}")
             raise HTTPException(status_code=400, detail="Branch not eligible")
     
+    # Check batch eligibility (passing out year)
+    if job.eligible_batch:
+        student_batch = (student.batch or "").strip()
+        job_batch = job.eligible_batch.strip()
+        if student_batch != job_batch:
+            print(f"DEBUG: Eligibility failed - Batch. Student: {student_batch}, Required: {job_batch}")
+            raise HTTPException(status_code=400, detail=f"This job is only for batch {job_batch}")
+    
     # Check existing enrollment
     existing = await db.execute(
         select(Enrollment).where(

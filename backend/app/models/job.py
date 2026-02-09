@@ -68,6 +68,7 @@ class Job(Base):
     eligible_branches = Column(JSONB, default=list)  # ["CSE", "IT", "ECE"]
     eligible_years = Column(JSONB, default=list)  # [3, 4] for 3rd and 4th year
     eligible_courses = Column(JSONB, default=list)  # ["B.Tech", "M.Tech"]
+    eligible_batch = Column(String(10), nullable=True)  # "2027" - Passing out year
     
     # Skills
     required_skills = Column(JSONB, default=list)
