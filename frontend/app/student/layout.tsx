@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/store'
+import { useAuthGuard } from '@/lib/useAuthGuard'
 import { Home, User, Briefcase, FileText, Bell, Settings, LogOut } from 'lucide-react'
 
 const studentNav = [
@@ -16,43 +17,21 @@ const studentNav = [
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname()
     const router = useRouter()
-    const { user, token, isLoading, logout } = useAuthStore()
+    const { logout } = useAuthStore()
+    const { user, isLoading, isAuthorized } = useAuthGuard('student')
 
     const handleLogout = () => {
         logout()
         router.push('/login')
     }
 
-    // Redirect if not authenticated or not a student
-    if (!isLoading && (!token || !user)) {
-        router.push('/login')
+    // Show loading spinner while auth is being checked
+    if (isLoading || !isAuthorized) {
         return (
-            <div className="min-h-screen flex items-center justify-center">
+            <div className="min-h-screen flex items-center justify-center bg-gray-50">
                 <div className="text-center">
-                    <div className="animate-spin h-8 w-8 border-4 border-primary-600 border-t-transparent rounded-full mx-auto mb-4"></div>
-                    <p className="text-gray-500">Redirecting to login...</p>
-                </div>
-            </div>
-        )
-    }
-
-    if (!isLoading && user?.role !== 'student') {
-        router.push('/admin/dashboard')
-        return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="text-center">
-                    <p className="text-gray-500">Redirecting...</p>
-                </div>
-            </div>
-        )
-    }
-
-    if (isLoading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="text-center">
-                    <div className="animate-spin h-8 w-8 border-4 border-primary-600 border-t-transparent rounded-full mx-auto mb-4"></div>
-                    <p className="text-gray-500">Loading...</p>
+                    <div className="animate-spin h-10 w-10 border-4 border-primary-600 border-t-transparent rounded-full mx-auto mb-4"></div>
+                    <p className="text-gray-500">Verifying access...</p>
                 </div>
             </div>
         )

@@ -1,19 +1,22 @@
 'use client'
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { useAuthStore } from '@/lib/store'
+import { getDashboardForRole } from '@/lib/useAuthGuard'
 
 export default function Home() {
     const router = useRouter()
+    const { user, token, isLoading } = useAuthStore()
 
     useEffect(() => {
-        // Redirect to login or dashboard based on auth
-        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
-        if (token) {
-            router.push('/admin/dashboard')
+        if (isLoading) return
+
+        if (token && user) {
+            router.replace(getDashboardForRole(user.role))
         } else {
-            router.push('/login')
+            router.replace('/login')
         }
-    }, [router])
+    }, [isLoading, token, user, router])
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-gray-50">

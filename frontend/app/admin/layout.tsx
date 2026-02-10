@@ -1,9 +1,9 @@
 'use client'
-import { useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/store'
-import { LayoutDashboard, Users, Briefcase, BarChart3, Settings, LogOut, Zap, ClipboardList, Sparkles, UserCheck, UserX } from 'lucide-react'
+import { useAuthGuard } from '@/lib/useAuthGuard'
+import { LayoutDashboard, Users, Briefcase, BarChart3, Settings, LogOut, Zap, ClipboardList, Sparkles, UserCheck } from 'lucide-react'
 
 const adminNav = [
     { name: 'Overview', href: '/admin/dashboard', icon: LayoutDashboard },
@@ -20,18 +20,24 @@ const adminNav = [
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname()
     const router = useRouter()
-    const { user, logout } = useAuthStore()
-
-    // Redirect department_admin users to their portal
-    useEffect(() => {
-        if (user?.role === 'department_admin') {
-            router.push('/department-admin/dashboard')
-        }
-    }, [user, router])
+    const { logout } = useAuthStore()
+    const { user, isLoading, isAuthorized } = useAuthGuard('admin')
 
     const handleLogout = () => {
         logout()
         router.push('/login')
+    }
+
+    // Show loading spinner while auth is being checked
+    if (isLoading || !isAuthorized) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-gray-50">
+                <div className="text-center">
+                    <div className="animate-spin h-10 w-10 border-4 border-primary-600 border-t-transparent rounded-full mx-auto mb-4"></div>
+                    <p className="text-gray-500">Verifying access...</p>
+                </div>
+            </div>
+        )
     }
 
     return (

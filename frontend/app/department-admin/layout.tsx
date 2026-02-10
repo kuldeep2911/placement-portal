@@ -2,7 +2,8 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/store'
-import { LayoutDashboard, Users, Briefcase, BarChart3, LogOut, Sparkles, ClipboardList, UserCheck, Zap } from 'lucide-react'
+import { useAuthGuard } from '@/lib/useAuthGuard'
+import { LayoutDashboard, Briefcase, BarChart3, LogOut, Sparkles, ClipboardList, UserCheck, Zap } from 'lucide-react'
 
 // Restricted navigation for department admins - NO settings, NO student management write ops
 const deptAdminNav = [
@@ -19,15 +20,28 @@ const deptAdminNav = [
 export default function DepartmentAdminLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname()
     const router = useRouter()
-    const { user, logout } = useAuthStore()
+    const { logout } = useAuthStore()
+    const { user, isLoading, isAuthorized } = useAuthGuard('department_admin')
 
     const handleLogout = () => {
         logout()
-        router.push('/department-admin/login')
+        router.push('/login')
     }
 
     // Get branch from user data
     const branch = user?.department_branch || 'Unknown'
+
+    // Show loading spinner while auth is being checked
+    if (isLoading || !isAuthorized) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-gray-50">
+                <div className="text-center">
+                    <div className="animate-spin h-10 w-10 border-4 border-emerald-600 border-t-transparent rounded-full mx-auto mb-4"></div>
+                    <p className="text-gray-500">Verifying access...</p>
+                </div>
+            </div>
+        )
+    }
 
     return (
         <div className="min-h-screen flex bg-gray-50">
