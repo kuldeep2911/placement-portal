@@ -124,11 +124,10 @@ export default function ShortlistsPage() {
         setLoading(true)
         try {
             const res = await adminApi.getRankings(selectedJob)
-            // In Shortlisting tab, show 'enrolled' (applied), 'shortlisted', and 'selected' statuses
-            // 'selected' students are shown here as 'Shortlisted' since they were shortlisted before selection
-            // Only 'rejected' students are excluded (they are only shown in Selections tab)
+            // In Shortlisting tab, show all statuses including rejected
+            // Shortlisted students should always remain visible regardless of selection outcome
             const filteredCandidates = res.data.rankings.filter(
-                (c: any) => c.status === 'enrolled' || c.status === 'shortlisted' || c.status === 'selected'
+                (c: any) => c.status === 'enrolled' || c.status === 'shortlisted' || c.status === 'selected' || c.status === 'rejected'
             )
             setCandidates(filteredCandidates)
             setSelectedIds(new Set())
@@ -321,16 +320,17 @@ export default function ShortlistsPage() {
                 c.registration_number?.toLowerCase().includes(search.toLowerCase())
 
             if (statusFilter === 'all') return matchesSearch
-            if (statusFilter === 'shortlisted') return matchesSearch && c.status === 'shortlisted'
+            if (statusFilter === 'shortlisted') return matchesSearch && (c.status === 'shortlisted' || c.status === 'selected')
             if (statusFilter === 'applied') return matchesSearch && c.status === 'enrolled'
+            if (statusFilter === 'rejected') return matchesSearch && c.status === 'rejected'
 
             return matchesSearch
         }
     )
 
     const enrolledCount = candidates.filter(c => c.status === 'enrolled').length
-    // Count both 'shortlisted' and 'selected' as shortlisted (selected students were shortlisted first)
-    const shortlistedCount = candidates.filter(c => c.status === 'shortlisted' || c.status === 'selected').length
+    // Count shortlisted, selected, and rejected as shortlisted (they were all shortlisted before further action)
+    const shortlistedCount = candidates.filter(c => c.status === 'shortlisted' || c.status === 'selected' || c.status === 'rejected').length
 
     return (
         <div className="max-w-7xl mx-auto p-6 space-y-6">
@@ -400,6 +400,7 @@ export default function ShortlistsPage() {
                             <option value="all">All Status</option>
                             <option value="applied">Applied</option>
                             <option value="shortlisted">Shortlisted</option>
+                            <option value="rejected">Rejected</option>
                         </select>
                     </div>
                     {selectedIds.size > 0 && (
@@ -522,11 +523,12 @@ export default function ShortlistsPage() {
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
-                                            {/* In shortlisting tab: 'enrolled' shows as Applied, 'shortlisted' and 'selected' both show as Shortlisted */}
+                                            {/* In shortlisting tab: show actual status for each student */}
                                             <span className={`px-2 py-1 text-xs font-medium rounded-full
-                                                ${(candidate.status === 'shortlisted' || candidate.status === 'selected') ? 'bg-yellow-100 text-yellow-700' :
-                                                    'bg-blue-100 text-blue-700'}`}>
-                                                {candidate.status === 'enrolled' ? 'Applied' : 'Shortlisted'}
+                                                ${candidate.status === 'rejected' ? 'bg-red-100 text-red-700' :
+                                                    (candidate.status === 'shortlisted' || candidate.status === 'selected') ? 'bg-yellow-100 text-yellow-700' :
+                                                        'bg-blue-100 text-blue-700'}`}>
+                                                {candidate.status === 'enrolled' ? 'Applied' : candidate.status === 'rejected' ? 'Rejected' : 'Shortlisted'}
                                             </span>
                                         </td>
                                     </tr>
