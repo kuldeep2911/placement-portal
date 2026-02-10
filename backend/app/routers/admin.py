@@ -788,3 +788,175 @@ async def delete_student(
         await db.rollback()
         print(f"Delete Failed: {e}") 
         raise HTTPException(status_code=500, detail=f"Delete failed: {str(e)}")
+
+
+# --- Admin Management ---
+
+@router.get("/admins")
+async def list_admins(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_full_admin)
+):
+    """List all admin and department admin users."""
+    result = await db.execute(
+        select(User).where(
+            User.role.in_([UserRole.ADMIN, UserRole.DEPARTMENT_ADMIN])
+        ).order_by(User.created_at.desc())
+    )
+    admins = result.scalars().all()
+    
+    return {
+        "admins": [
+            {
+                "id": str(a.id),
+                "email": a.email,
+                "role": a.role.value,
+                "department_branch": a.department_branch,
+                "is_active": a.is_active,
+                "is_verified": a.is_verified,
+                "created_at": a.created_at.isoformat() if a.created_at else None,
+                "last_login": a.last_login.isoformat() if a.last_login else None,
+            }
+            for a in admins
+        ]
+    }
+
+
+@router.post("/admins")
+async def invite_admin(
+    data: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_full_admin)
+):
+    """Invite a new admin or department admin."""
+    from app.core.security import create_activation_token
+    from app.services.email import email_service
+    
+    email = data.get("email", "").strip().lower()
+    role = data.get("role", "").strip()
+    branch = data.get("branch", "").strip() if data.get("branch") else None
+    
+    if not email:
+        raise HTTPException(status_code=400, detail="Email is required")
+    if role not in ["admin", "department_admin"]:
+        raise HTTPException(status_code=400, detail="Role must be 'admin' or 'department_admin'")
+    if role == "department_admin" and not branch:
+        raise HTTPException(status_code=400, detail="Branch is required for department admin")
+    
+    # Check if email already exists
+    existing = await db.execute(select(User).where(User.email == email))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    # Create activation token
+    activation_token, expires = create_activation_token()
+    
+    # Create user
+    user_role = UserRole.ADMIN if role == "admin" else UserRole.DEPARTMENT_ADMIN
+    new_user = User(
+        email=email,
+        role=user_role,
+        department_branch=branch.upper() if branch else None,
+        is_active=False,
+        is_verified=False,
+        activation_token=activation_token,
+        activation_expires=expires
+    )
+    db.add(new_user)
+    await db.commit()
+    await db.refresh(new_user)
+    
+    # Send invitation email
+    email_sent = False
+    try:
+        email_sent = await email_service.send_admin_invitation_email(
+            to_email=email,
+            role=role,
+            activation_token=activation_token,
+            branch=branch.upper() if branch else None
+        )
+    except Exception as e:
+        print(f"Failed to send admin invitation email to {email}: {e}")
+    
+    return {
+        "status": "invited",
+        "id": str(new_user.id),
+        "email": email,
+        "role": role,
+        "branch": branch,
+        "email_sent": email_sent
+    }
+
+
+@router.delete("/admins/{user_id}")
+async def delete_admin(
+    user_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_full_admin)
+):
+    """Delete an admin or department admin user."""
+    # Prevent self-deletion
+    if str(current_user.id) == str(user_id):
+        raise HTTPException(status_code=400, detail="Cannot delete your own account")
+    
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    if user.role not in [UserRole.ADMIN, UserRole.DEPARTMENT_ADMIN]:
+        raise HTTPException(status_code=400, detail="Can only delete admin or department admin users")
+    
+    await db.delete(user)
+    await db.commit()
+    
+    return {"status": "deleted", "message": f"Admin {user.email} deleted successfully"}
+
+
+@router.post("/admins/{user_id}/resend-invite")
+async def resend_admin_invite(
+    user_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_full_admin)
+):
+    """Resend invitation email to a pending admin."""
+    from app.core.security import create_activation_token
+    from app.services.email import email_service
+    
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    if user.role not in [UserRole.ADMIN, UserRole.DEPARTMENT_ADMIN]:
+        raise HTTPException(status_code=400, detail="Can only resend invite to admin users")
+    
+    if user.is_active:
+        raise HTTPException(status_code=400, detail="User is already active")
+    
+    # Generate new activation token
+    activation_token, expires = create_activation_token()
+    user.activation_token = activation_token
+    user.activation_expires = expires
+    await db.commit()
+    
+    # Send email
+    email_sent = False
+    try:
+        email_sent = await email_service.send_admin_invitation_email(
+            to_email=user.email,
+            role=user.role.value,
+            activation_token=activation_token,
+            branch=user.department_branch
+        )
+    except Exception as e:
+        print(f"Failed to resend invite to {user.email}: {e}")
+    
+    return {
+        "status": "resent",
+        "email": user.email,
+        "email_sent": email_sent
+    }
+

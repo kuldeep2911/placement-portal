@@ -146,6 +146,12 @@ export const adminApi = {
         api.post(`/admin/jobs/${jobId}/export?format=${format}`, { columns, status_filter: statusFilter }, { responseType: 'blob' }),
     getStudents: (params?: any) => api.get('/admin/students', { params }),
     deleteStudent: (id: string) => api.delete(`/admin/students/${id}`),
+
+    // Admin Management
+    listAdmins: () => api.get('/admin/admins'),
+    inviteAdmin: (data: { email: string; role: string; branch?: string }) => api.post('/admin/admins', data),
+    deleteAdmin: (id: string) => api.delete(`/admin/admins/${id}`),
+    resendInvite: (id: string) => api.post(`/admin/admins/${id}/resend-invite`),
 }
 
 // Analytics API

@@ -109,5 +109,35 @@ class RefreshTokenRequest(BaseModel):
     refresh_token: str
 
 
+class AdminInviteRequest(BaseModel):
+    """Schema for inviting a new admin or department admin."""
+    email: EmailStr
+    role: str = Field(..., pattern="^(admin|department_admin)$")
+    branch: Optional[str] = None  # Required for department_admin
+    
+    @field_validator("branch")
+    @classmethod
+    def validate_branch(cls, v, info):
+        """Ensure branch is provided for department admins."""
+        if info.data.get("role") == "department_admin" and not v:
+            raise ValueError("Branch is required for department admin")
+        return v
+
+
+class AdminListResponse(BaseModel):
+    """Schema for admin user in list response."""
+    id: UUID
+    email: str
+    role: str
+    department_branch: Optional[str] = None
+    is_active: bool
+    is_verified: bool = False
+    created_at: datetime
+    last_login: Optional[datetime] = None
+    
+    class Config:
+        from_attributes = True
+
+
 # Update forward references
 TokenResponse.model_rebuild()

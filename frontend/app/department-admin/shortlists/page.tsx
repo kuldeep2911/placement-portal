@@ -464,12 +464,10 @@ export default function DeptAdminShortlistsPage() {
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
-                                            {/* Show actual status for each student */}
+                                            {/* In shortlisting tab: always show 'Shortlisted' for anyone who passed shortlisting */}
                                             <span className={`px-2 py-1 text-xs font-medium rounded-full
-                                                ${candidate.status === 'rejected' ? 'bg-red-100 text-red-700' :
-                                                    (candidate.status === 'shortlisted' || candidate.status === 'selected') ? 'bg-amber-100 text-amber-700' :
-                                                        'bg-blue-100 text-blue-700'}`}>
-                                                {candidate.status === 'enrolled' ? 'Applied' : candidate.status === 'rejected' ? 'Rejected' : 'Shortlisted'}
+                                                ${candidate.status === 'enrolled' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                                                {candidate.status === 'enrolled' ? 'Applied' : 'Shortlisted'}
                                             </span>
                                         </td>
                                     </tr>
