@@ -54,6 +54,11 @@ export default function StudentsPage() {
     const [studentSearch, setStudentSearch] = useState('')
     const [loadingStudents, setLoadingStudents] = useState(false)
 
+    // Pagination State
+    const [page, setPage] = useState(1)
+    const [pageSize, setPageSize] = useState(50)
+    const [totalStudents, setTotalStudents] = useState(0)
+
     // Load activation stats on mount
     useEffect(() => {
         loadStats()
@@ -175,21 +180,37 @@ export default function StudentsPage() {
     const loadStudents = useCallback(async () => {
         setLoadingStudents(true)
         try {
-            const res = await adminApi.getStudents({ search: studentSearch })
-            setStudents(res.data)
+            const skip = (page - 1) * pageSize
+            const res = await adminApi.getStudents({
+                search: studentSearch,
+                skip,
+                limit: pageSize
+            })
+
+            // Handle new response format { total, items } or fallback to array
+            if (res.data.items) {
+                setStudents(res.data.items)
+                setTotalStudents(res.data.total)
+            } else if (Array.isArray(res.data)) {
+                setStudents(res.data)
+                setTotalStudents(res.data.length)
+            } else {
+                setStudents([])
+                setTotalStudents(0)
+            }
         } catch (err) {
             console.error(err)
         } finally {
             setLoadingStudents(false)
         }
-    }, [studentSearch])
+    }, [studentSearch, page, pageSize])
 
     useEffect(() => {
         if (activeTab === 'manage') {
             const timeout = setTimeout(loadStudents, 300)
             return () => clearTimeout(timeout)
         }
-    }, [activeTab, studentSearch, loadStudents])
+    }, [activeTab, studentSearch, page, pageSize, loadStudents])
 
     const handleDeleteStudent = async (id: string) => {
         if (!confirm('Are you sure you want to delete this student? All associated data will be removed.')) return
@@ -585,6 +606,43 @@ export default function StudentsPage() {
                                 )}
                             </tbody>
                         </table>
+                    </div>
+
+                    {/* Pagination Controls */}
+                    <div className="flex items-center justify-between mt-4 px-2">
+                        <div className="text-sm text-gray-500">
+                            Showing {Math.min((page - 1) * pageSize + 1, totalStudents)} to {Math.min(page * pageSize, totalStudents)} of {totalStudents} students
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <select
+                                value={pageSize}
+                                onChange={(e) => {
+                                    setPageSize(Number(e.target.value))
+                                    setPage(1)
+                                }}
+                                className="border border-gray-300 rounded text-sm p-1"
+                            >
+                                <option value="20">20 per page</option>
+                                <option value="50">50 per page</option>
+                                <option value="100">100 per page</option>
+                            </select>
+                            <div className="flex gap-1">
+                                <button
+                                    onClick={() => setPage(p => Math.max(1, p - 1))}
+                                    disabled={page === 1}
+                                    className="px-3 py-1 border rounded hover:bg-gray-50 disabled:opacity-50 text-sm"
+                                >
+                                    Previous
+                                </button>
+                                <button
+                                    onClick={() => setPage(p => p + 1)}
+                                    disabled={page * pageSize >= totalStudents}
+                                    className="px-3 py-1 border rounded hover:bg-gray-50 disabled:opacity-50 text-sm"
+                                >
+                                    Next
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}

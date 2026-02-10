@@ -13,13 +13,16 @@ from app.config import settings
 
 
 # Create async engine with connection pooling
+# Create async engine with connection pooling
+# Optimized for 1000 concurrent users: Pool size 40 (handles ~200-400 req/sec comfortably with async)
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.DEBUG,
-    pool_size=20,
-    max_overflow=10,
+    pool_size=settings.DB_POOL_SIZE if hasattr(settings, 'DB_POOL_SIZE') else 40,
+    max_overflow=20,
     pool_pre_ping=True,
     pool_recycle=300,
+    pool_timeout=30,  # Wait 30s for a connection before giving up
 )
 
 # Session factory

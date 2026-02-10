@@ -266,17 +266,17 @@ class StudentResponse(BaseModel):
     semester_grades: Optional[dict] = {}
     
     # Profile sections
-    skills: List[Any] = []
-    languages: List[Any] = []
-    projects: List[Any] = []
-    internships: List[Any] = []
-    awards: List[Any] = []
-    certifications: List[Any] = []
-    competitions: List[Any] = []
-    olympiads: List[Any] = []
-    patents: List[Any] = []
-    publications: List[Any] = []
-    extra_curricular: List[Any] = []
+    skills: Optional[List[Any]] = []
+    languages: Optional[List[Any]] = []
+    projects: Optional[List[Any]] = []
+    internships: Optional[List[Any]] = []
+    awards: Optional[List[Any]] = []
+    certifications: Optional[List[Any]] = []
+    competitions: Optional[List[Any]] = []
+    olympiads: Optional[List[Any]] = []
+    patents: Optional[List[Any]] = []
+    publications: Optional[List[Any]] = []
+    extra_curricular: Optional[List[Any]] = []
     
     # Links
     profile_photo_url: Optional[str] = None
@@ -288,7 +288,7 @@ class StudentResponse(BaseModel):
     # Scores
     trust_score: Decimal = Decimal("50.00")
     profile_completion: int = 0
-    is_profile_frozen: bool = False
+    is_profile_frozen: Optional[bool] = False
     
     # Timestamps
     created_at: datetime

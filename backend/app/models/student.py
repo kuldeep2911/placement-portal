@@ -165,12 +165,17 @@ class Student(Base):
     user = relationship("User", back_populates="student")
     enrollments = relationship("Enrollment", back_populates="student")
     
-    # Indexes for ranking queries
+    # Indexes for ranking queries and JSONB search
     __table_args__ = (
         Index("ix_students_cgpa", "cgpa"),
         Index("ix_students_branch_year", "branch", "year"),
         Index("ix_students_trust_score", "trust_score"),
         Index("ix_students_profile_completion", "profile_completion"),
+        # GIN Indexes for JSONB search performance (Critical for Student Explorer)
+        Index("ix_students_skills", "skills", postgresql_using="gin"),
+        Index("ix_students_projects", "projects", postgresql_using="gin"),
+        Index("ix_students_certifications", "certifications", postgresql_using="gin"),
+        Index("ix_students_education_12th", "education_12th", postgresql_using="gin"),
     )
     
     def __repr__(self):

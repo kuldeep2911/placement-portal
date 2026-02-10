@@ -719,36 +719,49 @@ async def get_students(
     """List students with search."""
     from sqlalchemy.orm import joinedload
     
+    from sqlalchemy import func
+    
+    # Base query
     query = select(Student).options(joinedload(Student.user))
+    count_query = select(func.count()).select_from(Student)
+    
     if search:
-        query = query.where(
-            or_(
-                Student.name.ilike(f"%{search}%"),
-                Student.registration_number.ilike(f"%{search}%"),
-                Student.email.ilike(f"%{search}%")
-            )
+        filters = or_(
+            Student.name.ilike(f"%{search}%"),
+            Student.registration_number.ilike(f"%{search}%"),
+            Student.email.ilike(f"%{search}%")
         )
+        query = query.where(filters)
+        count_query = count_query.where(filters)
+        
+    # Get total count
+    total = await db.scalar(count_query)
+    
+    # Get paginated results
     query = query.offset(skip).limit(limit).order_by(Student.created_at.desc())
     result = await db.execute(query)
     students = result.unique().scalars().all()
     
-    # Return enhanced response with is_active from User
-    return [
-        {
-            "id": str(s.id),
-            "name": s.name,
-            "registration_number": s.registration_number,
-            "branch": s.branch,
-            "course": s.course,
-            "year": s.year,
-            "email": s.email or (s.user.email if s.user else None),
-            "phone": s.phone,
-            "cgpa": float(s.cgpa) if s.cgpa else None,
-            "is_active": s.user.is_active if s.user else False,
-            "created_at": s.created_at.isoformat() if s.created_at else None
-        }
-        for s in students
-    ]
+    # Return paginated response
+    return {
+        "total": total,
+        "items": [
+            {
+                "id": str(s.id),
+                "name": s.name,
+                "registration_number": s.registration_number,
+                "branch": s.branch,
+                "course": s.course,
+                "year": s.year,
+                "email": s.email or (s.user.email if s.user else None),
+                "phone": s.phone,
+                "cgpa": float(s.cgpa) if s.cgpa else None,
+                "is_active": s.user.is_active if s.user else False,
+                "created_at": s.created_at.isoformat() if s.created_at else None
+            }
+            for s in students
+        ]
+    }
 
 
 @router.delete("/students/{student_id}")

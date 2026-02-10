@@ -2,7 +2,7 @@
 from decimal import Decimal
 from typing import Dict, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, text, true, literal_column
 from app.models.student import Student
 from app.models.job import Job, JobStatus
 from app.models.enrollment import Enrollment, EnrollmentStatus
@@ -64,36 +64,60 @@ class AnalyticsService:
         }
     
     async def get_skill_distribution(self, branch_filter: Optional[str] = None) -> List[Dict]:
-        """Get skill distribution across students."""
-        query = select(Student.skills)
+        """Get skill distribution using efficient SQL aggregation."""
+        # Query: Unnest skills array, group by skill name, count desc
+        skill_alias = func.jsonb_array_elements(Student.skills).alias("skill")
+        
+        # Subquery: Extract all skill names
+        subq = select(
+            func.lower(literal_column("skill.value").op("->>")("name")).label("skill_name")
+        ).select_from(Student).join(
+            skill_alias, 
+            true(),
+            isouter=True
+        )
+
         if branch_filter:
-            query = query.where(Student.branch == branch_filter)
+            subq = subq.where(Student.branch == branch_filter)
             
-        result = await self.db.execute(query)
-        skill_counts = {}
+        subq = subq.subquery()
         
-        for (skills,) in result.fetchall():
-            for skill in (skills or []):
-                name = skill.get("name", "Unknown")
-                skill_counts[name] = skill_counts.get(name, 0) + 1
+        # Main Query: Group by skill_name from subquery
+        stmt = select(
+            subq.c.skill_name,
+            func.count().label("count")
+        ).group_by(subq.c.skill_name).order_by(func.count().desc()).limit(20)
         
-        sorted_skills = sorted(skill_counts.items(), key=lambda x: x[1], reverse=True)
-        return [{"name": name, "count": count} for name, count in sorted_skills[:20]]
+        result = await self.db.execute(stmt)
+        return [{"name": row.skill_name.title(), "count": row.count} for row in result.fetchall() if row.skill_name]
     
     async def get_skill_demand(self) -> List[Dict]:
-        """Get skill demand from active job postings."""
-        result = await self.db.execute(
-            select(Job.required_skills).where(Job.status == JobStatus.ACTIVE)
-        )
-        demand_counts = {}
+        """Get skill demand from active job postings using SQL aggregation."""
+        # Query: Unnest required_skills from Jobs, group by name
+        skill_alias = func.jsonb_array_elements(Job.required_skills).alias("skill")
         
-        for (skills,) in result.fetchall():
-            for skill in (skills or []):
-                name = skill.get("name", "Unknown")
-                demand_counts[name] = demand_counts.get(name, 0) + 1
-        
-        sorted_demand = sorted(demand_counts.items(), key=lambda x: x[1], reverse=True)
-        return [{"name": name, "demand": count} for name, count in sorted_demand[:15]]
+        # Subquery: Extract all skill names
+        subq = select(
+            func.lower(literal_column("skill.value").op("->>")("name")).label("skill_name")
+        ).select_from(Job).join(
+            skill_alias,
+            true(),
+            isouter=True
+        ).where(
+            Job.status == JobStatus.ACTIVE
+        ).subquery()
+
+        # Main Query: Group by skill_name from subquery
+        stmt = select(
+            subq.c.skill_name,
+            func.count().label("count")
+        ).group_by(subq.c.skill_name).order_by(func.count().desc()).limit(15)
+
+        result = await self.db.execute(stmt)
+        return [{"name": row.skill_name.title(), "demand": row.count} for row in result.fetchall() if row.skill_name]
+
+        result = await self.db.execute(stmt)
+        return [{"name": row.skill_name.title(), "demand": row.count} for row in result.fetchall() if row.skill_name]
     
     async def get_recent_activity(self, limit: int = 10, branch_filter: Optional[str] = None) -> List[Dict]:
         """Get recent platform activity."""
@@ -123,89 +147,87 @@ class AnalyticsService:
 
     async def get_skill_gap_analysis(self, year: Optional[int] = None, branch_filter: Optional[str] = None) -> Dict:
         """
-        Analyze skill gap between market demand (Job Descriptions) and student supply.
-        Returns supply vs demand comparison for top skills.
+        Analyze skill gap using SQL aggregations.
+        Optimization: Fetches only aggregated counts, not full records.
         """
         from app.models.job_descriptions import JobDescription
         
-        # 1. Get Market Demand from JDs (Market demand is global, not branch specific)
-        query = select(JobDescription.skills_extracted)
+        # 1. Get Market Demand (Aggregated)
+        skill_alias = func.jsonb_array_elements(JobDescription.skills_extracted).alias("skill")
+        base_jd = select(
+            func.lower(literal_column("skill.value").op("->>")("name")).label("name")
+        ).select_from(JobDescription).join(
+            skill_alias,
+            true(),
+            isouter=True
+        )
+        
         if year:
-            query = query.where(JobDescription.year == year)
+            base_jd = base_jd.where(JobDescription.year == year)
             
-        jd_results = await self.db.execute(query)
-        demand_map = {}
-        total_jds = 0
+        jd_subq = base_jd.subquery()
+            
+        jd_query = select(
+            jd_subq.c.name,
+            func.count().label("count")
+        ).group_by(jd_subq.c.name)
+        jd_results = await self.db.execute(jd_query)
         
-        for (skills_json,) in jd_results.fetchall():
-            total_jds += 1
-            if not skills_json: continue
-            for skill in skills_json:
-                name = skill.get("name", "Unknown").lower()
-                # Normalize common variations
-                if name in ["python programming", "python 3"]: name = "python"
-                if name in ["react", "react.js", "reactjs"]: name = "react"
-                if name in ["aws", "amazon web services"]: name = "aws"
-                
-                # Weigh by importance
-                weight = 1.5 if skill.get("importance") == "High" else 1.0
-                demand_map[name] = demand_map.get(name, 0) + weight
+        # Get total JD count for normalization
+        total_jds = await self.db.scalar(select(func.count()).select_from(JobDescription)) or 1
         
-        # Normalize demand to percentage (frequency across JDs)
-        # Avoid division by zero
-        demand_base = total_jds if total_jds > 0 else 1
-        normalized_demand = {
-            k: min(round((v / demand_base) * 100), 100) 
-            for k, v in demand_map.items()
+        demand_map = {
+            row.name: min(round((row.count / total_jds) * 100), 100)
+            for row in jd_results.fetchall() if row.name
         }
+
+        # 2. Get Student Supply (Aggregated)
+        student_skill_alias = func.jsonb_array_elements(Student.skills).alias("skill")
+        base_student = select(
+            func.lower(literal_column("skill.value").op("->>")("name")).label("name")
+        ).select_from(Student).join(
+            student_skill_alias,
+            true(),
+            isouter=True
+        )
         
-        # 2. Get Student Supply
-        student_query = select(Student.skills)
         if branch_filter:
-            student_query = student_query.where(Student.branch == branch_filter)
+            base_student = base_student.where(Student.branch == branch_filter)
             
-        if year:
-            # Approximate current year mapping
-            # current_year = datetime.now().year
-            # target_grad_year = year
-            # student_year = target_grad_year - current_year_base... 
-            # For simplicity, we'll just check all students for now or add year filter if needed
-            pass
+        student_subq = base_student.subquery()
             
+        student_query = select(
+            student_subq.c.name,
+            func.count().label("count")
+        ).group_by(student_subq.c.name)
         student_results = await self.db.execute(student_query)
-        supply_map = {}
-        total_students = 0
         
-        for (skills_list,) in student_results.fetchall():
-            total_students += 1
-            if not skills_list: continue
-            for skill in skills_list:
-                name = skill.get("name", "Unknown").lower()
-                # Normalize
-                if name in ["python programming", "python 3"]: name = "python"
-                if name in ["react", "react.js", "reactjs"]: name = "react"
-                if name in ["aws", "amazon web services"]: name = "aws"
-                
-                supply_map[name] = supply_map.get(name, 0) + 1
-                
-        # Normalize supply to percentage
-        supply_base = total_students if total_students > 0 else 1
-        normalized_supply = {
-            k: min(round((v / supply_base) * 100), 100) 
-            for k, v in supply_map.items()
+        # Get total Student count
+        total_students_query = select(func.count()).select_from(Student)
+        if branch_filter:
+            total_students_query = total_students_query.where(Student.branch == branch_filter)
+        total_students = await self.db.scalar(total_students_query) or 1
+        
+        supply_map = {
+            row.name: min(round((row.count / total_students) * 100), 100)
+            for row in student_results.fetchall() if row.name
         }
         
-        # 3. Compare and find gaps
-        # We focus on skills that have high demand
-        top_demand_skills = sorted(normalized_demand.items(), key=lambda x: x[1], reverse=True)[:20]
-        
+        # 3. Gap Analysis
+        top_demand_skills = sorted(demand_map.items(), key=lambda x: x[1], reverse=True)[:20]
         analysis = []
-        for skill_name, demand_pct in top_demand_skills:
-            supply_pct = normalized_supply.get(skill_name, 0)
+        
+        for name, demand_pct in top_demand_skills:
+            # Simple normalization map
+            normalized_name = name
+            if name in ["react.js", "reactjs"]: normalized_name = "react"
+            if name in ["node.js", "nodejs"]: normalized_name = "node"
+            
+            supply_pct = supply_map.get(normalized_name, 0)
             gap = demand_pct - supply_pct
             
             analysis.append({
-                "skill": skill_name.title(),
+                "skill": normalized_name.title(),
                 "demand": demand_pct,
                 "supply": supply_pct,
                 "gap": gap,

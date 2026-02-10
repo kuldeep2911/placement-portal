@@ -18,7 +18,18 @@ from app.routers.student_explorer import router as student_explorer_router
 async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     # Startup
+    # Startup
+    # 1. Security Check
+    if settings.SECRET_KEY == "your-super-secret-key-change-in-production" and not settings.DEBUG:
+        raise RuntimeError("CRITICAL SECURITY RISK: You are deploying with the default SECRET_KEY. Set SECRET_KEY env variable!")
+    
+    # 2. Database Init
     await init_db()
+    
+    # 3. Observability
+    import logging
+    logging.getLogger("uvicorn").info(f"Starting application with DB_POOL_SIZE={settings.DB_POOL_SIZE if hasattr(settings, 'DB_POOL_SIZE') else 40}")
+    
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     yield
     # Shutdown
@@ -41,6 +52,25 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Global Exception Handler
+from fastapi.responses import JSONResponse
+from fastapi.requests import Request
+import logging
+
+logger = logging.getLogger(__name__)
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """
+    Global exception handler to catch unhandled errors.
+    Returns a standardized 500 response and logs the error safely.
+    """
+    logger.error(f"Unhandled exception: {str(exc)}", exc_info=True)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal Server Error. Please contact support if this persists.", "path": str(request.url)}
+    )
 
 # Include routers
 app.include_router(auth_router, prefix=settings.API_PREFIX)
