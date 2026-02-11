@@ -3,6 +3,13 @@ MUJ Placement Portal - FastAPI Application
 Main application entry point
 """
 from contextlib import asynccontextmanager
+import sys
+import asyncio
+
+# Fix for Windows specific asyncio loop issues with certain drivers
+if sys.platform == 'win32':
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -23,6 +30,10 @@ async def lifespan(app: FastAPI):
     if settings.SECRET_KEY == "your-super-secret-key-change-in-production" and not settings.DEBUG:
         raise RuntimeError("CRITICAL SECURITY RISK: You are deploying with the default SECRET_KEY. Set SECRET_KEY env variable!")
     
+    # DEBUG: Print DB Config
+    print(f"DEBUG: Connecting to DB Host: {settings.POSTGRES_HOST}")
+    print(f"DEBUG: Connecting as User: {settings.POSTGRES_USER}")
+    
     # 2. Database Init
     await init_db()
     
@@ -30,9 +41,14 @@ async def lifespan(app: FastAPI):
     import logging
     logging.getLogger("uvicorn").info(f"Starting application with DB_POOL_SIZE={settings.DB_POOL_SIZE if hasattr(settings, 'DB_POOL_SIZE') else 40}")
     
+    # 4. Redis cache
+    from app.core.redis import redis_client
+    await redis_client.connect()
+    
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     yield
     # Shutdown
+    await redis_client.close()
     await close_db()
 
 

@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from enum import Enum as PyEnum
 from decimal import Decimal
-from sqlalchemy import Column, String, Integer, Boolean, DateTime, Numeric, ForeignKey, Text, Enum, Index
+from sqlalchemy import Column, String, Integer, Boolean, DateTime, Numeric, ForeignKey, Text, Enum, Index, CheckConstraint
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 
@@ -123,6 +123,10 @@ class Job(Base):
         Index("ix_jobs_type_status", "type", "status"),
         Index("ix_jobs_company", "company"),
         Index("ix_jobs_deadline", "enrollment_deadline"),
+        
+        # Constraints
+        CheckConstraint('salary_min >= 0', name='check_job_salary_min'),
+        CheckConstraint('salary_max >= salary_min', name='check_job_salary_validity'),
     )
     
     def __repr__(self):

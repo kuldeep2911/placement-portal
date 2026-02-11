@@ -4,7 +4,7 @@ Predefined skill taxonomy for structured skill selection
 """
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, DateTime, Index
+from sqlalchemy import Column, String, DateTime, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.database import Base
@@ -62,6 +62,7 @@ class Skill(Base):
     __table_args__ = (
         Index("ix_skills_category", "category"),
         Index("ix_skills_name_category", "name", "category"),
+        UniqueConstraint('name', 'category', name='uq_skill_name_category'),
     )
     
     def __repr__(self):

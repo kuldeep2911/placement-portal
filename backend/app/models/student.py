@@ -5,7 +5,7 @@ Comprehensive student profile with JSONB for flexible data structures
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from sqlalchemy import Column, String, Integer, Boolean, DateTime, Numeric, ForeignKey, Text, Index
+from sqlalchemy import Column, String, Integer, Boolean, DateTime, Numeric, ForeignKey, Text, Index, CheckConstraint
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 
@@ -171,11 +171,15 @@ class Student(Base):
         Index("ix_students_branch_year", "branch", "year"),
         Index("ix_students_trust_score", "trust_score"),
         Index("ix_students_profile_completion", "profile_completion"),
-        # GIN Indexes for JSONB search performance (Critical for Student Explorer)
         Index("ix_students_skills", "skills", postgresql_using="gin"),
         Index("ix_students_projects", "projects", postgresql_using="gin"),
         Index("ix_students_certifications", "certifications", postgresql_using="gin"),
         Index("ix_students_education_12th", "education_12th", postgresql_using="gin"),
+        
+        # Data Integrity Constraints
+        CheckConstraint('cgpa >= 0 AND cgpa <= 10', name='check_student_cgpa_range'),
+        CheckConstraint('trust_score >= 0 AND trust_score <= 100', name='check_student_trust_score'),
+        CheckConstraint('profile_completion >= 0 AND profile_completion <= 100', name='check_student_completion'),
     )
     
     def __repr__(self):

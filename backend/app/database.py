@@ -3,8 +3,9 @@ Database Configuration
 Async SQLAlchemy setup with connection pooling
 """
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
-from sqlalchemy.orm import declarative_base
+from sqlalchemy.util import greenlet_spawn
 from sqlalchemy.pool import NullPool
+from sqlalchemy.orm import declarative_base
 from typing import AsyncGenerator
 
 from app.config import settings
@@ -12,17 +13,16 @@ from app.config import settings
 
 
 
-# Create async engine with connection pooling
-# Create async engine with connection pooling
-# Optimized for 1000 concurrent users: Pool size 40 (handles ~200-400 req/sec comfortably with async)
+# Optimized for Supabase Transaction Pooler (Pgbouncer)
+# Switching to psycopg (v3) because asyncpg has persistent issues with prepared statements
+# in transaction mode. Psycopg 3 allows disabling prepared statements via prepare_threshold=None.
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    settings.DATABASE_URL.replace("postgresql+asyncpg://", "postgresql+psycopg://"),
     echo=settings.DEBUG,
-    pool_size=settings.DB_POOL_SIZE if hasattr(settings, 'DB_POOL_SIZE') else 40,
-    max_overflow=20,
-    pool_pre_ping=True,
-    pool_recycle=300,
-    pool_timeout=30,  # Wait 30s for a connection before giving up
+    poolclass=NullPool,
+    connect_args={
+        "prepare_threshold": None,  # Disable prepared statements in psycopg 3
+    },
 )
 
 # Session factory

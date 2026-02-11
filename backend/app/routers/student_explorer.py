@@ -124,23 +124,48 @@ async def list_all_students(
     result = await db.execute(stmt)
     students = result.scalars().all()
     
+    from app.services.storage import storage_service
+    import asyncio
+    
+    # optimize: fetch all signed urls in parallel
+    results = []
+    
+    # 1. Prepare base student data
+    for s in students:
+        results.append({
+            "id": str(s.id),
+            "registration_number": s.registration_number,
+            "name": s.name,
+            "branch": s.branch,
+            "course": s.course,
+            "year": s.year,
+            "batch": s.batch,
+            "cgpa": float(s.cgpa) if s.cgpa is not None else None,
+            "profile_photo_url": s.profile_photo_url,  # placeholder
+        })
+        
+    # 2. Collect tasks for signing URLs
+    tasks = []
+    indices_to_update = []
+    
+    for i, s in enumerate(students):
+        if s.profile_photo_url and not s.profile_photo_url.startswith("http"):
+            tasks.append(storage_service.get_signed_url(s.profile_photo_url))
+            indices_to_update.append(i)
+            
+    # 3. Execute in parallel
+    if tasks:
+        signed_urls = await asyncio.gather(*tasks)
+        
+        # 4. Update results
+        for idx, url in zip(indices_to_update, signed_urls):
+            if url:
+                results[idx]["profile_photo_url"] = url
+    
     return {
         "filters_used": {"branch": branch_filter} if branch_filter else {},
         "total_count": total_count,
-        "results": [
-            {
-                "id": str(s.id),
-                "registration_number": s.registration_number,
-                "name": s.name,
-                "branch": s.branch,
-                "course": s.course,
-                "year": s.year,
-                "batch": s.batch,
-                "cgpa": float(s.cgpa) if s.cgpa is not None else None,
-                "profile_photo_url": s.profile_photo_url,
-            }
-            for s in students
-        ]
+        "results": results
     }
 
 

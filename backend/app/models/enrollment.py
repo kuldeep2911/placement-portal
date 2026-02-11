@@ -5,7 +5,7 @@ Student job applications with ranking scores
 import uuid
 from datetime import datetime
 from enum import Enum as PyEnum
-from sqlalchemy import Column, String, Integer, Boolean, DateTime, Numeric, ForeignKey, Text, Enum, Index
+from sqlalchemy import Column, String, Integer, Boolean, DateTime, Numeric, ForeignKey, Text, Enum, Index, CheckConstraint
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 
@@ -99,6 +99,9 @@ class Enrollment(Base):
         Index("ix_enrollments_job_status", "job_id", "status"),
         Index("ix_enrollments_job_rank", "job_id", "rank"),
         Index("ix_enrollments_total_score", "total_score"),
+        
+        # Constraints
+        CheckConstraint('total_score >= 0 AND total_score <= 100', name='check_enrollment_score'),
     )
     
     def __repr__(self):
