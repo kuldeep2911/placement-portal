@@ -527,7 +527,7 @@ export default function DeptAdminStudentExplorer() {
                                         <div className="flex items-center gap-3">
                                             {student.profile_photo_url ? (
                                                 <img
-                                                    src={`http://localhost:8000${student.profile_photo_url}`}
+                                                    src={getFileUrl(student.profile_photo_url)}
                                                     alt={student.name}
                                                     className="w-10 h-10 rounded-full object-cover border border-gray-200"
                                                 />

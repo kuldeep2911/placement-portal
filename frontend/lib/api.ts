@@ -73,6 +73,13 @@ export const studentApi = {
             headers: { 'Content-Type': 'multipart/form-data' },
         })
     },
+    uploadProfilePhoto: (file: File) => {
+        const formData = new FormData()
+        formData.append('file', file)
+        return api.post('/student/profile/photo', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        })
+    },
     uploadDocument: (file: File, category: string) => {
         const formData = new FormData()
         formData.append('file', file)

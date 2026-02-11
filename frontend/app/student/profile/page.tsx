@@ -74,6 +74,20 @@ const SECTIONS: SectionConfig[] = [
     { key: 'resume', label: 'Resume', icon: FiFileText }
 ];
 
+const getFileUrl = (url: string | null | undefined) => {
+    if (!url) return '';
+    if (url.startsWith('http')) return url;
+    try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+        const urlObj = new URL(apiUrl);
+        // Ensure path starts with /
+        const path = url.startsWith('/') ? url : `/${url}`;
+        return `${urlObj.origin}${path}`;
+    } catch (e) {
+        return url;
+    }
+};
+
 export default function StudentProfilePage() {
     const [profile, setProfile] = useState<ProfileData | null>(null);
     const [loading, setLoading] = useState(true);
@@ -499,17 +513,10 @@ function BasicDetailsSection({ profile, onSave, saving, setSaving, showSuccess }
         formData.append('file', file);
 
         try {
-            // Direct fetch since studentApi might not have this method yet
-            const token = localStorage.getItem('token');
-            const res = await fetch('http://localhost:8000/api/student/profile/photo', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                },
-                body: formData
-            });
+            // Use the API method
+            await studentApi.uploadProfilePhoto(file);
 
-            if (!res.ok) throw new Error('Upload failed');
+
 
             await onSave();
             showSuccess('photo');
@@ -559,7 +566,7 @@ function BasicDetailsSection({ profile, onSave, saving, setSaving, showSuccess }
                     <div className="w-24 h-24 rounded-full overflow-hidden bg-gray-200 border-2 border-white shadow-md">
                         {profile.profile_photo_url ? (
                             <img
-                                src={`http://localhost:8000${profile.profile_photo_url}`}
+                                src={getFileUrl(profile.profile_photo_url)}
                                 alt="Profile"
                                 className="w-full h-full object-cover"
                             />
@@ -837,7 +844,8 @@ function AcademicSection({ profile, onSave, saving, setSaving, showSuccess }: an
                                 if (file) {
                                     try {
                                         const response = await studentApi.uploadDocument(file, 'marksheets');
-                                        setEducation10th({ ...education10th, marksheet_url: response.data.url });
+                                        // Backend returns { path: "..." }, not url
+                                        setEducation10th({ ...education10th, marksheet_url: response.data.path });
                                     } catch (err) {
                                         alert('Upload failed');
                                     }
@@ -845,7 +853,7 @@ function AcademicSection({ profile, onSave, saving, setSaving, showSuccess }: an
                             }}
                         />
                         {education10th.marksheet_url && (
-                            <a href={`http://localhost:8000${education10th.marksheet_url}`} target="_blank" className="text-sm text-indigo-600 mt-1 block">
+                            <a href={getFileUrl(education10th.marksheet_url)} target="_blank" className="text-sm text-indigo-600 mt-1 block">
                                 ✓ View uploaded marksheet
                             </a>
                         )}
@@ -929,7 +937,8 @@ function AcademicSection({ profile, onSave, saving, setSaving, showSuccess }: an
                                 if (file) {
                                     try {
                                         const response = await studentApi.uploadDocument(file, 'marksheets');
-                                        setEducation12th({ ...education12th, marksheet_url: response.data.url });
+                                        // Backend returns { path: "..." }, not url
+                                        setEducation12th({ ...education12th, marksheet_url: response.data.path });
                                     } catch (err) {
                                         alert('Upload failed');
                                     }
@@ -937,7 +946,7 @@ function AcademicSection({ profile, onSave, saving, setSaving, showSuccess }: an
                             }}
                         />
                         {education12th.marksheet_url && (
-                            <a href={`http://localhost:8000${education12th.marksheet_url}`} target="_blank" className="text-sm text-indigo-600 mt-1 block">
+                            <a href={getFileUrl(education12th.marksheet_url)} target="_blank" className="text-sm text-indigo-600 mt-1 block">
                                 ✓ View uploaded marksheet
                             </a>
                         )}
@@ -1201,7 +1210,7 @@ function ListSection({
                                                                 for (let i = 0; i < files.length; i++) {
                                                                     try {
                                                                         const response = await studentApi.uploadDocument(files[i], 'screenshots');
-                                                                        currentUrls.push(response.data.url);
+                                                                        currentUrls.push(response.data.path);
                                                                     } catch (err) {
                                                                         alert(`Failed to upload ${files[i].name}`);
                                                                     }
@@ -1214,11 +1223,13 @@ function ListSection({
                                                         <div className="flex flex-wrap gap-3 mt-2">
                                                             {(item[field.key] || []).map((url: string, imgIdx: number) => (
                                                                 <div key={imgIdx} className="relative group">
-                                                                    <img
-                                                                        src={`http://localhost:8000${url}`}
-                                                                        alt={`Screenshot ${imgIdx + 1}`}
-                                                                        className="w-24 h-24 object-cover rounded-lg border"
-                                                                    />
+                                                                    <a href={getFileUrl(url)} target="_blank" rel="noopener noreferrer">
+                                                                        <img
+                                                                            src={getFileUrl(url)}
+                                                                            alt={`Screenshot ${imgIdx + 1}`}
+                                                                            className="w-24 h-24 object-cover rounded-lg border hover:opacity-80 transition-opacity cursor-pointer"
+                                                                        />
+                                                                    </a>
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => {
@@ -1245,7 +1256,8 @@ function ListSection({
                                                             if (file) {
                                                                 try {
                                                                     const response = await studentApi.uploadDocument(file, sectionKey);
-                                                                    updateItem(index, field.key, response.data.url);
+                                                                    // Backend returns { path: "..." }, not url
+                                                                    updateItem(index, field.key, response.data.path);
                                                                 } catch (err) {
                                                                     alert('Upload failed');
                                                                 }
@@ -1253,7 +1265,7 @@ function ListSection({
                                                         }}
                                                     />
                                                     {item[field.key] && (
-                                                        <a href={`http://localhost:8000${item[field.key]}`} target="_blank" className="text-sm text-indigo-600 mt-1 block">
+                                                        <a href={getFileUrl(item[field.key])} target="_blank" className="text-sm text-indigo-600 mt-1 block">
                                                             ✓ View uploaded file
                                                         </a>
                                                     )}
@@ -1329,7 +1341,7 @@ function ResumeSection({ profile, onSave, saving, setSaving, showSuccess }: any)
                         </div>
                         <p className="font-medium text-gray-800 mb-2">Resume Uploaded</p>
                         <a
-                            href={`http://localhost:8000${profile.resume_url}`}
+                            href={getFileUrl(profile.resume_url)}
                             target="_blank"
                             className="text-indigo-600 hover:underline mb-4 block"
                         >
