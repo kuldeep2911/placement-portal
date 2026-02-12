@@ -1,10 +1,10 @@
-export const dynamic = "force-dynamic";
+
 'use client';
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { authApi } from '@/lib/api'
 
-export default function ActivatePage() {
+function ActivateContent() {
     const router = useRouter()
     const searchParams = useSearchParams()
     const token = searchParams.get('token') || ''
@@ -189,5 +189,20 @@ export default function ActivatePage() {
                 </div>
             </div>
         </div>
+    )
+}
+
+export default function ActivatePage() {
+    return (
+        <Suspense fallback={
+            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-primary-50">
+                <div className="text-center">
+                    <div className="w-8 h-8 border-4 border-primary-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+                    <p className="text-gray-600">Loading...</p>
+                </div>
+            </div>
+        }>
+            <ActivateContent />
+        </Suspense>
     )
 }
