@@ -1,6 +1,6 @@
 ﻿'use client'
 import { useState, useEffect } from 'react'
-import { studentExplorerApi } from '@/lib/api'
+import api, { studentExplorerApi } from '@/lib/api'
 import {
     Search, Users, Filter, X, ChevronLeft, ChevronRight,
     Sparkles, Eye, Briefcase, Award, Code, GraduationCap,
@@ -43,18 +43,72 @@ const SECTIONS: SectionConfig[] = [
     { key: 'resume', label: 'Resume', icon: FiFileText }
 ];
 
-const getFileUrl = (url: string | null | undefined) => {
-    if (!url) return '';
-    if (url.startsWith('http')) return url;
-    try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
-        const urlObj = new URL(apiUrl);
-        // Ensure path starts with /
-        const path = url.startsWith('/') ? url : `/${url}`;
-        return `${urlObj.origin}${path}`;
-    } catch (e) {
-        return url;
+const handleViewDocument = async (path: string | null | undefined) => {
+    if (!path) return;
+    if (path.startsWith('http')) {
+        window.open(path, '_blank');
+        return;
     }
+
+    try {
+        const response = await api.get(`/documents/view?path=${encodeURIComponent(path)}`);
+
+        if (response.data && response.data.url) {
+            window.open(response.data.url, '_blank');
+        } else {
+            alert("Could not get document URL");
+        }
+    } catch (e: any) {
+        console.error("View Document Error:", e);
+        const msg = e.response?.data?.detail || e.message || "Unknown error";
+        alert(`Error opening document: ${msg}`);
+    }
+};
+
+const SecureImage = ({ path, alt, className, onClick }: { path: string | null | undefined, alt: string, className?: string, onClick?: () => void }) => {
+    const [src, setSrc] = useState<string>('');
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        if (!path) {
+            setLoading(false);
+            return;
+        }
+        if (path.startsWith('http')) {
+            setSrc(path);
+            setLoading(false);
+            return;
+        }
+
+        const fetchUrl = async () => {
+            try {
+                const response = await api.get(`/documents/view?path=${encodeURIComponent(path)}`);
+
+                if (response.data && response.data.url) {
+                    setSrc(response.data.url);
+                }
+            } catch (e) {
+                console.error("Failed to load image", e);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchUrl();
+    }, [path]);
+
+    if (!path) return <div className={`bg-gray-100 flex items-center justify-center text-gray-400 ${className}`}><FiUser className="w-1/2 h-1/2" /></div>;
+    if (loading) return <div className={`animate-pulse bg-gray-200 ${className}`}></div>;
+    if (!src) return <div className={`bg-gray-100 flex items-center justify-center text-gray-400 ${className}`}><FiFileText /></div>;
+
+    return (
+        <img
+            src={src}
+            alt={alt}
+            className={`${className} ${onClick ? 'cursor-pointer hover:opacity-90 transition-opacity' : ''}`}
+            onClick={onClick}
+        />
+    );
 };
 
 // Available export columns with hierarchical structure (same as shortlists but without Application section)
@@ -657,10 +711,11 @@ export default function StudentExplorerPage() {
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <div className="flex items-center gap-3">
                                                     {student.profile_photo_url ? (
-                                                        <img
-                                                            src={getFileUrl(student.profile_photo_url)}
+                                                        <SecureImage
+                                                            path={student.profile_photo_url}
                                                             alt={student.name}
                                                             className="w-10 h-10 rounded-full object-cover border border-gray-200"
+                                                            onClick={() => handleViewDocument(student.profile_photo_url)}
                                                         />
                                                     ) : (
                                                         <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold border border-indigo-200">
@@ -945,10 +1000,11 @@ export default function StudentExplorerPage() {
                         <div className="p-6 border-b flex items-start justify-between bg-gradient-to-r from-indigo-500 to-purple-600 text-white">
                             <div className="flex items-center gap-6">
                                 {selectedStudent.profile_photo_url ? (
-                                    <img
-                                        src={getFileUrl(selectedStudent.profile_photo_url)}
+                                    <SecureImage
+                                        path={selectedStudent.profile_photo_url}
                                         alt={selectedStudent.name}
                                         className="w-24 h-24 rounded-full object-cover border-4 border-white/30 shadow-lg"
+                                        onClick={() => handleViewDocument(selectedStudent.profile_photo_url)}
                                     />
                                 ) : (
                                     <div className="w-24 h-24 rounded-full bg-white/20 flex items-center justify-center text-white font-bold text-3xl border-4 border-white/30 shadow-lg">
@@ -1024,9 +1080,9 @@ export default function StudentExplorerPage() {
                                             </a>
                                         )}
                                         {selectedStudent.resume_url && (
-                                            <a href={getFileUrl(selectedStudent.resume_url)} target="_blank" className="btn-secondary py-2 px-3 text-sm flex items-center gap-2">
+                                            <button onClick={() => handleViewDocument(selectedStudent.resume_url)} className="btn-secondary py-2 px-3 text-sm flex items-center gap-2">
                                                 <ExternalLink className="w-4 h-4" /> Resume
-                                            </a>
+                                            </button>
                                         )}
                                     </div>
 
@@ -1319,7 +1375,7 @@ function ReadOnlyAcademic({ profile }: { profile: StudentProfile }) {
                     <div><label className="text-xs font-semibold text-gray-500 uppercase">Percentage</label><div className="mt-1">{profile.education_10th?.percentage ? `${profile.education_10th.percentage}%` : '-'}</div></div>
                     {profile.education_10th?.marksheet_url && (
                         <div className="col-span-2 mt-2">
-                            <a href={getFileUrl(profile.education_10th.marksheet_url)} target="_blank" className="text-indigo-600 hover:underline flex items-center gap-2 text-sm"><FileSpreadsheet className="w-4 h-4" /> View 10th Marksheet</a>
+                            <button onClick={() => handleViewDocument(profile.education_10th.marksheet_url)} className="text-indigo-600 hover:underline flex items-center gap-2 text-sm"><FileSpreadsheet className="w-4 h-4" /> View 10th Marksheet</button>
                         </div>
                     )}
                 </div>
@@ -1333,7 +1389,7 @@ function ReadOnlyAcademic({ profile }: { profile: StudentProfile }) {
                     <div><label className="text-xs font-semibold text-gray-500 uppercase">Percentage</label><div className="mt-1">{profile.education_12th?.percentage ? `${profile.education_12th.percentage}%` : '-'}</div></div>
                     {profile.education_12th?.marksheet_url && (
                         <div className="col-span-2 mt-2">
-                            <a href={getFileUrl(profile.education_12th.marksheet_url)} target="_blank" className="text-indigo-600 hover:underline flex items-center gap-2 text-sm"><FileSpreadsheet className="w-4 h-4" /> View 12th Marksheet</a>
+                            <button onClick={() => handleViewDocument(profile.education_12th.marksheet_url)} className="text-indigo-600 hover:underline flex items-center gap-2 text-sm"><FileSpreadsheet className="w-4 h-4" /> View 12th Marksheet</button>
                         </div>
                     )}
                 </div>
@@ -1358,9 +1414,9 @@ function ReadOnlyListSection({ title, items, fields }: any) {
                                 if (field.type === 'file') {
                                     return (
                                         <div key={field.key} className="col-span-full">
-                                            <a href={getFileUrl(item[field.key])} target="_blank" className="text-indigo-600 hover:underline flex items-center gap-2 text-sm">
+                                            <button onClick={() => handleViewDocument(item[field.key])} className="text-indigo-600 hover:underline flex items-center gap-2 text-sm">
                                                 <ExternalLink className="w-4 h-4" /> View {field.label}
-                                            </a>
+                                            </button>
                                         </div>
                                     );
                                 }
@@ -1382,9 +1438,9 @@ function ReadOnlyListSection({ title, items, fields }: any) {
                                             <label className="text-xs font-semibold text-gray-500 uppercase block mb-1">{field.label}</label>
                                             <div className="flex gap-2 overflow-x-auto pb-2">
                                                 {item[field.key].map((url: string, i: number) => (
-                                                    <a key={i} href={getFileUrl(url)} target="_blank" className="flex-shrink-0">
-                                                        <img src={getFileUrl(url)} alt="Preview" className="h-20 w-32 object-cover rounded border hover:opacity-80" />
-                                                    </a>
+                                                    <button key={i} onClick={() => handleViewDocument(url)} className="flex-shrink-0">
+                                                        <SecureImage path={url} alt="Preview" className="h-20 w-32 object-cover rounded border hover:opacity-80" />
+                                                    </button>
                                                 ))}
                                             </div>
                                         </div>
@@ -1433,9 +1489,9 @@ function ReadOnlyResume({ profile }: { profile: StudentProfile }) {
                         </div>
                         <h3 className="text-lg font-medium text-gray-900">Student Resume Available</h3>
                         <div className="mt-6">
-                            <a href={getFileUrl(profile.resume_url)} target="_blank" className="btn btn-primary px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 inline-flex items-center gap-2">
+                            <button onClick={() => handleViewDocument(profile.resume_url)} className="btn btn-primary px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 inline-flex items-center gap-2">
                                 <Download className="w-4 h-4" /> Download / View Resume
-                            </a>
+                            </button>
                         </div>
                     </div>
                 ) : (

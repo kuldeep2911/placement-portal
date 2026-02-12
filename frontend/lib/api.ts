@@ -1,6 +1,6 @@
 import axios from 'axios'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api'
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '/api'
 
 const api = axios.create({
     baseURL: API_URL,
@@ -13,6 +13,8 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
     if (typeof window !== 'undefined') {
         const token = sessionStorage.getItem('token')
+        console.log("DEBUG: API Request to", config.url);
+        console.log("DEBUG: Token present:", !!token);
         if (token) {
             config.headers.Authorization = `Bearer ${token}`
         }

@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
-import { studentApi } from '@/lib/api'
+import api, { studentApi } from '@/lib/api'
 import { FiUser, FiBook, FiBriefcase, FiCode, FiAward, FiFileText, FiGlobe, FiStar, FiTool, FiFlag, FiBookOpen, FiLayers, FiUpload, FiChevronDown, FiChevronRight, FiSave, FiCheck, FiPlus, FiTrash2, FiX } from 'react-icons/fi'
 
 interface ProfileData {
@@ -74,17 +74,64 @@ const SECTIONS: SectionConfig[] = [
     { key: 'resume', label: 'Resume', icon: FiFileText }
 ];
 
-const getFileUrl = (url: string | null | undefined) => {
-    if (!url) return '';
-    if (url.startsWith('http')) return url;
+// Secure Image Component
+const SecureImage = ({ path, alt, className }: { path: string, alt: string, className?: string }) => {
+    const [src, setSrc] = useState<string>('');
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        if (!path) return;
+        if (path.startsWith('http')) {
+            setSrc(path);
+            setLoading(false);
+            return;
+        }
+
+        const fetchUrl = async () => {
+            try {
+                // Use global API client for consistent auth (sessionStorage)
+                const response = await api.get(`/documents/view?path=${encodeURIComponent(path)}`);
+
+                if (response.data && response.data.url) {
+                    setSrc(response.data.url);
+                }
+            } catch (e) {
+                console.error("Failed to load image", e);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchUrl();
+    }, [path]);
+
+    if (loading) return <div className={`animate-pulse bg-gray-200 ${className}`}></div>;
+    if (!src) return <div className={`bg-gray-100 flex items-center justify-center text-gray-400 ${className}`}><FiFileText /></div>;
+
+    return <img src={src} alt={alt} className={className} />;
+};
+
+// Helper to open document in new tab
+const handleViewDocument = async (path: string | null | undefined) => {
+    if (!path) return;
+    if (path.startsWith('http')) {
+        window.open(path, '_blank');
+        return;
+    }
+
     try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
-        const urlObj = new URL(apiUrl);
-        // Ensure path starts with /
-        const path = url.startsWith('/') ? url : `/${url}`;
-        return `${urlObj.origin}${path}`;
-    } catch (e) {
-        return url;
+        // Use global API client
+        const response = await api.get(`/documents/view?path=${encodeURIComponent(path)}`);
+
+        if (response.data && response.data.url) {
+            window.open(response.data.url, '_blank');
+        } else {
+            alert("Could not get document URL");
+        }
+    } catch (e: any) {
+        console.error("View Document Error:", e);
+        const msg = e.response?.data?.detail || e.message || "Unknown error";
+        alert(`Error opening document: ${msg}`);
     }
 };
 
@@ -565,8 +612,8 @@ function BasicDetailsSection({ profile, onSave, saving, setSaving, showSuccess }
                 <div className="relative group">
                     <div className="w-24 h-24 rounded-full overflow-hidden bg-gray-200 border-2 border-white shadow-md">
                         {profile.profile_photo_url ? (
-                            <img
-                                src={getFileUrl(profile.profile_photo_url)}
+                            <SecureImage
+                                path={profile.profile_photo_url}
                                 alt="Profile"
                                 className="w-full h-full object-cover"
                             />
@@ -853,9 +900,13 @@ function AcademicSection({ profile, onSave, saving, setSaving, showSuccess }: an
                             }}
                         />
                         {education10th.marksheet_url && (
-                            <a href={getFileUrl(education10th.marksheet_url)} target="_blank" className="text-sm text-indigo-600 mt-1 block">
+                            <button
+                                type="button"
+                                onClick={() => handleViewDocument(education10th.marksheet_url)}
+                                className="text-sm text-indigo-600 mt-1 block hover:underline text-left"
+                            >
                                 ✓ View uploaded marksheet
-                            </a>
+                            </button>
                         )}
                     </div>
                 </div>
@@ -946,9 +997,13 @@ function AcademicSection({ profile, onSave, saving, setSaving, showSuccess }: an
                             }}
                         />
                         {education12th.marksheet_url && (
-                            <a href={getFileUrl(education12th.marksheet_url)} target="_blank" className="text-sm text-indigo-600 mt-1 block">
+                            <button
+                                type="button"
+                                onClick={() => handleViewDocument(education12th.marksheet_url)}
+                                className="text-sm text-indigo-600 mt-1 block hover:underline text-left"
+                            >
                                 ✓ View uploaded marksheet
-                            </a>
+                            </button>
                         )}
                     </div>
                 </div>
@@ -1223,13 +1278,13 @@ function ListSection({
                                                         <div className="flex flex-wrap gap-3 mt-2">
                                                             {(item[field.key] || []).map((url: string, imgIdx: number) => (
                                                                 <div key={imgIdx} className="relative group">
-                                                                    <a href={getFileUrl(url)} target="_blank" rel="noopener noreferrer">
-                                                                        <img
-                                                                            src={getFileUrl(url)}
+                                                                    <div key={imgIdx} className="relative group cursor-pointer" onClick={() => handleViewDocument(url)}>
+                                                                        <SecureImage
+                                                                            path={url}
                                                                             alt={`Screenshot ${imgIdx + 1}`}
-                                                                            className="w-24 h-24 object-cover rounded-lg border hover:opacity-80 transition-opacity cursor-pointer"
+                                                                            className="w-24 h-24 object-cover rounded-lg border hover:opacity-80 transition-opacity"
                                                                         />
-                                                                    </a>
+                                                                    </div>
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => {
@@ -1265,9 +1320,13 @@ function ListSection({
                                                         }}
                                                     />
                                                     {item[field.key] && (
-                                                        <a href={getFileUrl(item[field.key])} target="_blank" className="text-sm text-indigo-600 mt-1 block">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleViewDocument(item[field.key])}
+                                                            className="text-sm text-indigo-600 mt-1 block hover:underline text-left"
+                                                        >
                                                             ✓ View uploaded file
-                                                        </a>
+                                                        </button>
                                                     )}
                                                 </div>
                                             ) : (
@@ -1340,13 +1399,13 @@ function ResumeSection({ profile, onSave, saving, setSaving, showSuccess }: any)
                             <FiFileText className="w-10 h-10 text-indigo-600" />
                         </div>
                         <p className="font-medium text-gray-800 mb-2">Resume Uploaded</p>
-                        <a
-                            href={getFileUrl(profile.resume_url)}
-                            target="_blank"
+                        <button
+                            type="button"
+                            onClick={() => handleViewDocument(profile.resume_url)}
                             className="text-indigo-600 hover:underline mb-4 block"
                         >
                             View Current Resume
-                        </a>
+                        </button>
                         <label className="btn btn-secondary cursor-pointer">
                             {uploading ? 'Uploading...' : 'Upload New Resume'}
                             <input type="file" accept=".pdf" className="hidden" onChange={handleUpload} disabled={uploading} />

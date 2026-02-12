@@ -155,10 +155,70 @@ const SECTIONS: SectionConfig[] = [
     { key: 'resume', label: 'Resume', icon: FiFileText }
 ];
 
-const getFileUrl = (url: string | null | undefined) => {
-    if (!url) return '';
-    if (url.startsWith('http')) return url;
-    return `http://localhost:8000${url.startsWith('/') ? url : `/${url}`}`;
+const handleViewDocument = async (path: string | null | undefined) => {
+    console.log("DEBUG: handleViewDocument called for path:", path);
+    if (!path) return;
+    if (path.startsWith('http')) {
+        console.log("DEBUG: Opening external URL:", path);
+        window.open(path, '_blank');
+        return;
+    }
+
+    try {
+        console.log("DEBUG: Requesting signed URL for:", path);
+        const response = await api.get(`/documents/view?path=${encodeURIComponent(path)}`);
+
+        console.log("DEBUG: API Response:", response.data);
+        if (response.data && response.data.url) {
+            window.open(response.data.url, '_blank');
+        } else {
+            console.error("DEBUG: No URL in response");
+            alert("Could not get document URL");
+        }
+    } catch (e: any) {
+        console.error("View Document Error:", e);
+        const msg = e.response?.data?.detail || e.message || "Unknown error";
+        alert(`Error opening document: ${msg}`);
+    }
+};
+
+const SecureImage = ({ path, alt, className }: { path: string | null | undefined, alt: string, className?: string }) => {
+    const [src, setSrc] = useState<string>('');
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        if (!path) {
+            setLoading(false);
+            return;
+        }
+        if (path.startsWith('http')) {
+            setSrc(path);
+            setLoading(false);
+            return;
+        }
+
+        const fetchUrl = async () => {
+            try {
+                const response = await api.get(`/documents/view?path=${encodeURIComponent(path)}`);
+
+                if (response.data && response.data.url) {
+                    setSrc(response.data.url);
+                }
+            } catch (e) {
+                console.error("Failed to load image", e);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchUrl();
+    }, [path]);
+
+    if (!path) return <div className={`bg-gray-100 flex items-center justify-center text-gray-400 ${className}`}><FiUser className="w-1/2 h-1/2" /></div>;
+    if (loading) return <div className={`animate-pulse bg-gray-200 ${className}`}></div>;
+    if (!src) return <div className={`bg-gray-100 flex items-center justify-center text-gray-400 ${className}`}><FiFileText /></div>;
+
+    return <img src={src} alt={alt} className={className} />;
 };
 
 export default function DeptAdminStudentExplorer() {
@@ -526,8 +586,8 @@ export default function DeptAdminStudentExplorer() {
                                     <td className="px-6 py-4">
                                         <div className="flex items-center gap-3">
                                             {student.profile_photo_url ? (
-                                                <img
-                                                    src={getFileUrl(student.profile_photo_url)}
+                                                <SecureImage
+                                                    path={student.profile_photo_url}
                                                     alt={student.name}
                                                     className="w-10 h-10 rounded-full object-cover border border-gray-200"
                                                 />
@@ -605,8 +665,8 @@ export default function DeptAdminStudentExplorer() {
                             <div className="p-6 border-b flex items-start justify-between bg-gradient-to-r from-emerald-500 to-teal-600 text-white">
                                 <div className="flex items-center gap-6">
                                     {selectedStudent.profile_photo_url ? (
-                                        <img
-                                            src={getFileUrl(selectedStudent.profile_photo_url)}
+                                        <SecureImage
+                                            path={selectedStudent.profile_photo_url}
                                             alt={selectedStudent.name}
                                             className="w-24 h-24 rounded-full object-cover border-4 border-white/30 shadow-lg"
                                         />
@@ -684,9 +744,9 @@ export default function DeptAdminStudentExplorer() {
                                                 </a>
                                             )}
                                             {selectedStudent.resume_url && (
-                                                <a href={getFileUrl(selectedStudent.resume_url)} target="_blank" className="px-3 py-2 border border-gray-200 rounded-lg text-sm flex items-center gap-2 hover:bg-gray-50">
+                                                <button onClick={() => handleViewDocument(selectedStudent.resume_url)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm flex items-center gap-2 hover:bg-gray-50">
                                                     <ExternalLink className="w-4 h-4" /> Resume
-                                                </a>
+                                                </button>
                                             )}
                                         </div>
 
@@ -1072,9 +1132,9 @@ function AcademicSection({ profile }: { profile: StudentProfile }) {
                     </div>
                     {profile.education_10th.marksheet_url && (
                         <div className="mt-3 pt-3 border-t">
-                            <a href={getFileUrl(profile.education_10th.marksheet_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                            <button onClick={() => handleViewDocument(profile.education_10th.marksheet_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                 <ExternalLink className="w-4 h-4" /> View 10th Marksheet
-                            </a>
+                            </button>
                         </div>
                     )}
                 </div>
@@ -1090,9 +1150,9 @@ function AcademicSection({ profile }: { profile: StudentProfile }) {
                     </div>
                     {profile.education_12th.marksheet_url && (
                         <div className="mt-3 pt-3 border-t">
-                            <a href={getFileUrl(profile.education_12th.marksheet_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                            <button onClick={() => handleViewDocument(profile.education_12th.marksheet_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                 <ExternalLink className="w-4 h-4" /> View 12th Marksheet
-                            </a>
+                            </button>
                         </div>
                     )}
                 </div>
@@ -1118,9 +1178,9 @@ function InternshipsSection({ profile }: { profile: StudentProfile }) {
                                     <p className="text-sm text-gray-500">{int.start_date} - {int.end_date || 'Present'}</p>
                                 </div>
                                 {int.certificate_url && (
-                                    <a href={getFileUrl(int.certificate_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                                    <button onClick={() => handleViewDocument(int.certificate_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                         <ExternalLink className="w-4 h-4" /> View Certificate
-                                    </a>
+                                    </button>
                                 )}
                             </div>
                             {int.description && <p className="text-sm text-gray-600 mt-2">{int.description}</p>}
@@ -1147,9 +1207,9 @@ function SkillsSection({ profile }: { profile: StudentProfile }) {
                                 <span className="text-sm text-blue-600 ml-2">({skill.proficiency})</span>
                             </div>
                             {skill.certificate_url && (
-                                <a href={getFileUrl(skill.certificate_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                                <button onClick={() => handleViewDocument(skill.certificate_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                     <ExternalLink className="w-4 h-4" /> View Certificate
-                                </a>
+                                </button>
                             )}
                         </div>
                     ))}
@@ -1205,9 +1265,9 @@ function ProjectsSection({ profile }: { profile: StudentProfile }) {
                                 {project.screenshots && project.screenshots.length > 0 && (
                                     <div className="flex gap-2 mt-2 overflow-x-auto">
                                         {project.screenshots.map((url, j) => (
-                                            <a key={j} href={getFileUrl(url)} target="_blank">
-                                                <img src={getFileUrl(url)} alt="Screenshot" className="h-16 w-24 object-cover rounded border hover:opacity-80" />
-                                            </a>
+                                            <button key={j} onClick={() => handleViewDocument(url)}>
+                                                <SecureImage path={url} alt="Screenshot" className="h-16 w-24 object-cover rounded border hover:opacity-80" />
+                                            </button>
                                         ))}
                                     </div>
                                 )}
@@ -1236,9 +1296,9 @@ function AwardsSection({ profile }: { profile: StudentProfile }) {
                                     {award.issuer && <p className="text-sm text-gray-500">{award.issuer}</p>}
                                 </div>
                                 {award.proof_url && (
-                                    <a href={getFileUrl(award.proof_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                                    <button onClick={() => handleViewDocument(award.proof_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                         <ExternalLink className="w-4 h-4" /> View Proof
-                                    </a>
+                                    </button>
                                 )}
                             </div>
                         </div>
@@ -1269,9 +1329,9 @@ function CertificationsSection({ profile }: { profile: StudentProfile }) {
                                         </a>
                                     )}
                                     {cert.certificate_url && (
-                                        <a href={getFileUrl(cert.certificate_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                                        <button onClick={() => handleViewDocument(cert.certificate_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                             <ExternalLink className="w-4 h-4" /> Certificate
-                                        </a>
+                                        </button>
                                     )}
                                 </div>
                             </div>
@@ -1297,9 +1357,9 @@ function CompetitionsSection({ profile }: { profile: StudentProfile }) {
                                     <p className="text-sm text-gray-500">Rank: {comp.rank}</p>
                                 </div>
                                 {comp.proof_url && (
-                                    <a href={getFileUrl(comp.proof_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                                    <button onClick={() => handleViewDocument(comp.proof_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                         <ExternalLink className="w-4 h-4" /> View Proof
-                                    </a>
+                                    </button>
                                 )}
                             </div>
                         </div>
@@ -1324,9 +1384,9 @@ function OlympiadsSection({ profile }: { profile: StudentProfile }) {
                                     <p className="text-sm text-gray-500">Score: {oly.score}</p>
                                 </div>
                                 {oly.proof_url && (
-                                    <a href={getFileUrl(oly.proof_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                                    <button onClick={() => handleViewDocument(oly.proof_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                         <ExternalLink className="w-4 h-4" /> View Score Card
-                                    </a>
+                                    </button>
                                 )}
                             </div>
                         </div>
@@ -1351,9 +1411,9 @@ function PatentsSection({ profile }: { profile: StudentProfile }) {
                                     {patent.status && <p className="text-sm text-gray-500">Status: {patent.status}</p>}
                                 </div>
                                 {patent.proof_url && (
-                                    <a href={getFileUrl(patent.proof_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                                    <button onClick={() => handleViewDocument(patent.proof_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                         <ExternalLink className="w-4 h-4" /> View Document
-                                    </a>
+                                    </button>
                                 )}
                             </div>
                         </div>
@@ -1379,9 +1439,9 @@ function PublicationsSection({ profile }: { profile: StudentProfile }) {
                                     {pub.doi && <p className="text-xs text-gray-400">DOI: {pub.doi}</p>}
                                 </div>
                                 {pub.proof_url && (
-                                    <a href={getFileUrl(pub.proof_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                                    <button onClick={() => handleViewDocument(pub.proof_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                         <ExternalLink className="w-4 h-4" /> View Paper
-                                    </a>
+                                    </button>
                                 )}
                             </div>
                         </div>
@@ -1408,9 +1468,9 @@ function ExtracurricularSection({ profile }: { profile: StudentProfile }) {
                                     {activity.role && <p className="text-sm text-gray-500">Role: {activity.role}</p>}
                                 </div>
                                 {activity.proof_url && (
-                                    <a href={getFileUrl(activity.proof_url)} target="_blank" className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
+                                    <button onClick={() => handleViewDocument(activity.proof_url)} className="text-emerald-600 hover:underline text-sm flex items-center gap-1">
                                         <ExternalLink className="w-4 h-4" /> View Proof
-                                    </a>
+                                    </button>
                                 )}
                             </div>
                         </div>
@@ -1429,13 +1489,12 @@ function ResumeSection({ profile }: { profile: StudentProfile }) {
             </h2>
             {profile.resume_url ? (
                 <div className="p-4 bg-white rounded-lg border">
-                    <a
-                        href={getFileUrl(profile.resume_url)}
-                        target="_blank"
+                    <button
+                        onClick={() => handleViewDocument(profile.resume_url)}
                         className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 inline-flex items-center gap-2"
                     >
                         <ExternalLink className="w-4 h-4" /> View Resume
-                    </a>
+                    </button>
                 </div>
             ) : <p className="text-gray-500">No resume uploaded</p>}
         </div>
