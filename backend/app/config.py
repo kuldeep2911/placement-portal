@@ -31,21 +31,39 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str = "postgres"
     POSTGRES_DB: str = "placement_portal"
     
-    # Allow explicit DATABASE_URL override (for Railway/Heroku)
-    DATABASE_URL_OVERRIDE: Optional[str] = None
-    
+    # Allow explicit DATABASE_URL override (Standard Railway Env Var)
+    from pydantic import Field
+    DATABASE_URL_OVERRIDE: Optional[str] = Field(None, validation_alias="DATABASE_URL")
+
     @property
     def DATABASE_URL(self) -> str:
+        # 1. Use Override if exists (Railway/Production)
         if self.DATABASE_URL_OVERRIDE:
-            return self.DATABASE_URL_OVERRIDE
+            url = self.DATABASE_URL_OVERRIDE
+            # Fix protocol for Async Driver (SQLAlchemy + Psycopg 3)
+            # Supabase provides 'postgresql://', we need 'postgresql+psycopg://'
+            if url.startswith("postgres://"):
+                url = url.replace("postgres://", "postgresql+psycopg://", 1)
+            elif url.startswith("postgresql://"):
+                url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+            elif url.startswith("postgresql+asyncpg://"):
+                 # If user explicitly set asyncpg, switch to psycopg as per our database.py decision
+                 url = url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
+            return url
             
+        # 2. Fallback to Components (Local Dev)
         encoded_password = quote_plus(self.POSTGRES_PASSWORD)
-        return f"postgresql+asyncpg://{self.POSTGRES_USER}:{encoded_password}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+        return f"postgresql+psycopg://{self.POSTGRES_USER}:{encoded_password}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
     
     @property
     def SYNC_DATABASE_URL(self) -> str:
         if self.DATABASE_URL_OVERRIDE:
-            return self.DATABASE_URL_OVERRIDE.replace("+asyncpg", "")
+             # Convert whatever we have to basic postgresql://
+            url = self.DATABASE_URL_OVERRIDE
+            url = url.replace("postgresql+psycopg://", "postgresql://")
+            url = url.replace("postgresql+asyncpg://", "postgresql://")
+            url = url.replace("postgres://", "postgresql://")
+            return url
             
         encoded_password = quote_plus(self.POSTGRES_PASSWORD)
         return f"postgresql://{self.POSTGRES_USER}:{encoded_password}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"

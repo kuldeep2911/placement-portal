@@ -14,10 +14,9 @@ from app.config import settings
 
 
 # Optimized for Supabase Transaction Pooler (Pgbouncer)
-# Switching to psycopg (v3) because asyncpg has persistent issues with prepared statements
-# in transaction mode. Psycopg 3 allows disabling prepared statements via prepare_threshold=None.
+# Using psycopg (v3) configured in config.py
 engine = create_async_engine(
-    settings.DATABASE_URL.replace("postgresql+asyncpg://", "postgresql+psycopg://"),
+    settings.DATABASE_URL,
     echo=settings.DEBUG,
     poolclass=NullPool,
     connect_args={
