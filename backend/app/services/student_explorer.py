@@ -456,75 +456,14 @@ class StudentExplorerService:
             if not student:
                 return None
             
-            from app.services.storage import storage_service
             
-            # Sign URLs
-            # Helper to sign URL if needed
-            photo_url = student.profile_photo_url
-            if photo_url and not photo_url.startswith("http"):
-                photo_url = await storage_service.get_signed_url(photo_url)
-
-                
-            resume_url = student.resume_url
-            if resume_url and not resume_url.startswith("http"):
-                resume_url = await storage_service.get_signed_url(resume_url)
-
-            # Sign Education Documents
-            edu_10th = dict(student.education_10th or {})
-            if edu_10th.get("marksheet_url") and not edu_10th["marksheet_url"].startswith("http"):
-                edu_10th["marksheet_url"] = await storage_service.get_signed_url(edu_10th["marksheet_url"])
-
-            edu_12th = dict(student.education_12th or {})
-            if edu_12th.get("marksheet_url") and not edu_12th["marksheet_url"].startswith("http"):
-                edu_12th["marksheet_url"] = await storage_service.get_signed_url(edu_12th["marksheet_url"])
-
-            # Sign URLs in dynamic lists
-            list_fields = [
-                "internships", "projects", "certifications", "awards", 
-                "publications", "competitions", "olympiads", "patents", "extra_curricular"
-            ]
+            # from app.services.storage import storage_service
             
-            signed_data = {}
-            for field in list_fields:
-                items = getattr(student, field) or []
-                signed_items = []
-                for item in items:
-                    item_copy = dict(item)
-                    # Check for certificate_url
-                    if item_copy.get("certificate_url") and not item_copy["certificate_url"].startswith("http"):
-                        item_copy["certificate_url"] = await storage_service.get_signed_url(item_copy["certificate_url"])
-                    
-                    # Check for image_url or document_url (if any)
-                    for key in ["image_url", "document_url", "file_url"]:
-                         if item_copy.get(key) and not item_copy[key].startswith("http"):
-                            item_copy[key] = await storage_service.get_signed_url(item_copy[key])
-                            
-                    # Check for list of images/screenshots
-                    if item_copy.get("images") and isinstance(item_copy["images"], list):
-                        signed_images = []
-                        for img_path in item_copy["images"]:
-                            if img_path and not img_path.startswith("http"):
-                                signed_img = await storage_service.get_signed_url(img_path)
-                                if signed_img:
-                                    signed_images.append(signed_img)
-                            else:
-                                signed_images.append(img_path)
-                        item_copy["images"] = signed_images
+            # URL signing is now handled by /documents/view endpoint on demand
+            # We return raw paths here.
 
-                    # Check for screenshots (specifically for projects)
-                    if item_copy.get("screenshots") and isinstance(item_copy["screenshots"], list):
-                        signed_screenshots = []
-                        for img_path in item_copy["screenshots"]:
-                            if img_path and not img_path.startswith("http"):
-                                signed_img = await storage_service.get_signed_url(img_path)
-                                if signed_img:
-                                    signed_screenshots.append(signed_img)
-                            else:
-                                signed_screenshots.append(img_path)
-                        item_copy["screenshots"] = signed_screenshots
-                        
-                    signed_items.append(item_copy)
-                signed_data[field] = signed_items
+            # Dynamic lists are returned as-is (with paths)
+            # Frontend will request signed URLs for specific files when clicked
 
             return {
                 "id": str(student.id),
@@ -540,21 +479,21 @@ class StudentExplorerService:
                 "active_backlogs": student.active_backlogs,
                 "gender": student.gender,
                 "date_of_birth": student.date_of_birth.isoformat() if student.date_of_birth else None,
-                "profile_photo_url": photo_url,
-                "education_10th": edu_10th,
-                "education_12th": edu_12th,
+                "profile_photo_url": student.profile_photo_url,
+                "education_10th": student.education_10th,
+                "education_12th": student.education_12th,
                 "skills": student.skills or [],
                 "languages": student.languages or [],
-                "projects": signed_data.get("projects", []),
-                "internships": signed_data.get("internships", []),
-                "certifications": signed_data.get("certifications", []),
-                "awards": signed_data.get("awards", []),
-                "competitions": signed_data.get("competitions", []),
-                "olympiads": signed_data.get("olympiads", []),
-                "patents": signed_data.get("patents", []),
-                "publications": signed_data.get("publications", []),
-                "extra_curricular": signed_data.get("extra_curricular", []),
-                "resume_url": resume_url,
+                "projects": student.projects or [],
+                "internships": student.internships or [],
+                "certifications": student.certifications or [],
+                "awards": student.awards or [],
+                "competitions": student.competitions or [],
+                "olympiads": student.olympiads or [],
+                "patents": student.patents or [],
+                "publications": student.publications or [],
+                "extra_curricular": student.extra_curricular or [],
+                "resume_url": student.resume_url,
                 "github_url": student.github_url,
                 "linkedin_url": student.linkedin_url,
                 "portfolio_url": student.portfolio_url,

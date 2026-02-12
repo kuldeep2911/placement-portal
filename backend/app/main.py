@@ -17,7 +17,7 @@ import os
 
 from app.config import settings
 from app.database import init_db, close_db
-from app.routers import auth_router, students_router, jobs_router, admin_router, analytics_router, files_router
+from app.routers import auth_router, students_router, jobs_router, admin_router, analytics_router, files_router, documents_router
 from app.routers.student_explorer import router as student_explorer_router
 
 
@@ -63,7 +63,7 @@ app = FastAPI(
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -82,6 +82,16 @@ async def global_exception_handler(request: Request, exc: Exception):
     Global exception handler to catch unhandled errors.
     Returns a standardized 500 response and logs the error safely.
     """
+    # Pass through HTTPExceptions (400, 401, 403, 404, etc.)
+    from fastapi import HTTPException
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+    if isinstance(exc, (HTTPException, StarletteHTTPException)):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail}
+        )
+        
+    print(f"CRITICAL: Unhandled exception: {str(exc)}", flush=True)
     logger.error(f"Unhandled exception: {str(exc)}", exc_info=True)
     return JSONResponse(
         status_code=500,
@@ -96,6 +106,7 @@ app.include_router(admin_router, prefix=settings.API_PREFIX)
 app.include_router(analytics_router, prefix=settings.API_PREFIX)
 app.include_router(files_router, prefix=settings.API_PREFIX)
 app.include_router(student_explorer_router, prefix=settings.API_PREFIX)
+app.include_router(documents_router, prefix=settings.API_PREFIX)
 
 
 @app.get("/")

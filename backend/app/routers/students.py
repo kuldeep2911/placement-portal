@@ -29,9 +29,7 @@ UPLOAD_DIR = getattr(settings, 'UPLOAD_DIR', 'uploads')
 
 
 async def get_student_profile(db: AsyncSession, user_id: uuid.UUID) -> Student:
-    """Helper to get student profile and sign any private file URLs."""
-    from app.services.storage import storage_service
-    
+    """Helper to get student profile."""
     result = await db.execute(
         select(Student).where(Student.user_id == user_id)
     )
@@ -39,105 +37,6 @@ async def get_student_profile(db: AsyncSession, user_id: uuid.UUID) -> Student:
     if not student:
         raise HTTPException(status_code=404, detail="Student profile not found")
         
-    # Sign private URLs if they exist (Parallelized)
-    import asyncio
-    tasks = []
-    
-    # Helper for no-op
-    async def no_op():
-        return None
-
-    # 1. Collect tasks
-    if student.resume_url and not student.resume_url.startswith("http"):
-        tasks.append(storage_service.get_signed_url(student.resume_url))
-    else:
-        tasks.append(no_op())
-        
-    if student.profile_photo_url and not student.profile_photo_url.startswith("http"):
-        tasks.append(storage_service.get_signed_url(student.profile_photo_url))
-    else:
-        tasks.append(no_op())
-        
-    # 2. Execute
-    results = await asyncio.gather(*tasks)
-    
-    # 3. Assign results
-    resume_signed, photo_signed = results
-    
-    if resume_signed:
-        student.resume_url = resume_signed
-        
-    if photo_signed:
-        student.profile_photo_url = photo_signed
-
-    # Sign Education Documents (Serial for now to avoid complexity with JSONB updates in this helper)
-    # Note: We can optimize this to be parallel later if needed, but this is a single profile fetch.
-    if student.education_10th:
-        edu_10th = dict(student.education_10th)
-        if edu_10th.get("marksheet_url") and not edu_10th["marksheet_url"].startswith("http"):
-            edu_10th["marksheet_url"] = await storage_service.get_signed_url(edu_10th["marksheet_url"])
-            student.education_10th = edu_10th
-
-    if student.education_12th:
-        edu_12th = dict(student.education_12th)
-        if edu_12th.get("marksheet_url") and not edu_12th["marksheet_url"].startswith("http"):
-            edu_12th["marksheet_url"] = await storage_service.get_signed_url(edu_12th["marksheet_url"])
-            student.education_12th = edu_12th
-
-    # Sign URLs in dynamic lists
-    list_fields = [
-        "internships", "projects", "certifications", "awards", 
-        "publications", "competitions", "olympiads", "patents", "extra_curricular"
-    ]
-    
-    for field in list_fields:
-        items = getattr(student, field) or []
-        updated_items = []
-        is_updated = False
-        
-        for item in items:
-            item_copy = dict(item)
-            # Check for certificate_url
-            if item_copy.get("certificate_url") and not item_copy["certificate_url"].startswith("http"):
-                item_copy["certificate_url"] = await storage_service.get_signed_url(item_copy["certificate_url"])
-                is_updated = True
-            
-            # Check for image_url or document_url (if any)
-            for key in ["image_url", "document_url", "file_url"]:
-                if item_copy.get(key) and not item_copy[key].startswith("http"):
-                    item_copy[key] = await storage_service.get_signed_url(item_copy[key])
-                    is_updated = True
-                    
-            # Check for list of images/screenshots
-            if item_copy.get("images") and isinstance(item_copy["images"], list):
-                signed_images = []
-                for img_path in item_copy["images"]:
-                    if img_path and not img_path.startswith("http"):
-                        signed_img = await storage_service.get_signed_url(img_path)
-                        if signed_img:
-                            signed_images.append(signed_img)
-                    else:
-                        signed_images.append(img_path)
-                item_copy["images"] = signed_images
-
-            # Check for screenshots (specifically for projects)
-            if item_copy.get("screenshots") and isinstance(item_copy["screenshots"], list):
-                signed_screenshots = []
-                for img_path in item_copy["screenshots"]:
-                    if img_path and not img_path.startswith("http"):
-                        signed_img = await storage_service.get_signed_url(img_path)
-                        if signed_img:
-                            signed_screenshots.append(signed_img)
-                            is_updated = True
-                    else:
-                        signed_screenshots.append(img_path)
-                item_copy["screenshots"] = signed_screenshots
-                
-            updated_items.append(item_copy)
-            
-        if is_updated:
-            setattr(student, field, updated_items)
-            
     return student
 
 

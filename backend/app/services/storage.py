@@ -86,6 +86,7 @@ class SupabaseStorageService:
             signed_url = res if isinstance(res, str) else res.get('signedURL')
             
             if signed_url:
+                print(f"DEBUG: Storage - Successfully signed URL", flush=True)
                 # Cache in Redis
                 try:
                     await redis_client.set(cache_key, signed_url, ex=expiry_seconds)
@@ -94,6 +95,7 @@ class SupabaseStorageService:
                 
             return signed_url
         except Exception as e:
+            print(f"DEBUG: Storage - Failed to sign URL: {e}", flush=True)
             logger.error(f"Failed to sign URL for {path}: {e}")
             return None
 
