@@ -20,8 +20,8 @@ from app.services.email import email_service
 class OnboardingService:
     """Service for bulk student onboarding."""
     
-    REQUIRED_COLUMNS = ["registration_number", "name", "course", "branch", "year", "email"]
-    OPTIONAL_COLUMNS = ["batch", "phone", "cgpa"]
+    REQUIRED_COLUMNS = ["registration_number", "name", "course", "branch", "email"]
+    OPTIONAL_COLUMNS = ["batch", "phone", "cgpa", "year"]
     
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -90,14 +90,17 @@ class OnboardingService:
                     if "@" not in email or "." not in email.split("@")[-1]:
                         row_errors.append(f"Invalid email: {email}")
                 
-                # Validate year
-                if "year" in record:
+                # Validate year (optional now, default to 0)
+                if "year" in df.columns and not pd.isna(row.get("year")):
                     try:
-                        record["year"] = int(float(record["year"]))
+                        record["year"] = int(float(row["year"]))
                         if record["year"] < 1 or record["year"] > 5:
-                            row_errors.append("Year must be between 1 and 5")
+                           # Relaxing validation since we are defaulting to 0 anyway if missing
+                           pass 
                     except ValueError:
-                        row_errors.append("Invalid year format")
+                        record["year"] = 0 # Default on error
+                else:
+                    record["year"] = 0 # Default if missing
                 
                 # Add optional fields
                 for col in self.OPTIONAL_COLUMNS:

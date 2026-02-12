@@ -38,7 +38,8 @@ async def download_template(
         "branch", 
         "course",
         "cgpa", 
-        "phone"
+        "phone",
+        "batch"
     ])
     
     # Add a sample row to guide the user
@@ -49,7 +50,8 @@ async def download_template(
         "Computer Science", 
         "B.Tech",
         8.5, 
-        "9876543210"
+        "9876543210",
+        "2025"
     ]
     
     # Save to BytesIO
@@ -224,7 +226,8 @@ async def add_individual_student(
         course=data.get("course", "B.Tech").upper(),
         phone=data.get("mobile_number"),
         cgpa=float(data["cgpa"]) if data.get("cgpa") else None,
-        batch=data.get("batch", "").upper() if data.get("batch") else None
+        batch=data.get("batch", "").upper() if data.get("batch") else None,
+        year=0  # Default to 0 since year field is no longer collected
     )
     db.add(student)
     await db.commit()
@@ -232,7 +235,12 @@ async def add_individual_student(
     # Send activation email
     try:
         service = get_onboarding_service(db)
-        await service.send_activation_emails([user])
+        await service.send_activation_emails([{
+            "email": user.email,
+            "name": student.name,
+            "token": user.activation_token,
+            "registration_number": student.registration_number
+        }])
         email_sent = True
     except Exception as e:
         # Log error but don't fail the operation
