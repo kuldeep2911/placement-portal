@@ -60,10 +60,17 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+# Health Check
+@app.get("/health")
+async def health_check():
+    """Health check endpoint for Railway/Docker."""
+    return {"status": "ok", "version": settings.APP_VERSION}
+
+
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.CORS_ORIGINS,  # Use configured origins
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
