@@ -17,7 +17,7 @@ Configure the following variables in Railway > Settings > Variables:
 | Variable | Value / Notes |
 |----------|---------------|
 | `PORT` | Railway sets this automatically (usually matches our default 8000 or arbitrary). Our Dockerfile uses `${PORT:-8000}`. |
-| `DATABASE_URL_OVERRIDE` | **Crucial:** Get `Connection String (URI)` from Supabase > Settings > Database. <br>Format: `postgresql://postgres:[PASSWORD]@[HOST]:[PORT]/postgres`. <br>**Note:** You might need to change `postgresql://` to `postgresql+asyncpg://` for SQLAlchemy async support. |
+| `DATABASE_URL` | **Crucial:** Copy the `Connection String (URI)` directly from Supabase > Settings > Database. <br>Format: `postgresql://postgres:[PASSWORD]@[HOST]:[PORT]/postgres`. <br>**Note:** Our code automatically handles the driver change, so you can just paste the default Supabase URL (starting with `postgresql://` or `postgres://`). |
 | `SECRET_KEY` | Generate a secure random string (e.g. `openssl rand -hex 32`). |
 | `DEBUG` | `False` |
 | `CORS_ORIGINS` | JSON list of allowed origins. e.g. `["https://your-frontend.vercel.app"]` |
@@ -26,10 +26,25 @@ Configure the following variables in Railway > Settings > Variables:
 | `SMTP_USER` | Your email for sending notifications. |
 | `SMTP_PASSWORD` | App password (not login password). |
 
-## 4. Deploy
-1. Railway detects the `Dockerfile` in `backend/` automatically if you set the **Root Directory** to `/backend` in Railway Settings > General. 
-   - **Important:** If your repo root has the `docker-compose.yml` but the app is in `backend/`, tell Railway to use `backend` as the root directory for the service.
-2. If it doesn't auto-deploy, click "Deploy".
+## 4. Deploy & Add Redis
+1. **Connect GitHub:**
+   - In Railway, click **"New Project"** > **"Deploy from GitHub repo"**.
+   - Select your repo.
+   - **Important:** If your backend code is in a subfolder (like `/backend`), go to **Settings > General > Root Directory** and set it to `/backend`.
+
+2. **Add Redis Service:**
+   - In the specific project view (graph view), click **"Create"** (or Right Click) > **"Database"** > **"Redis"**.
+   - Railway will deploy a Redis instance for you.
+
+3. **Link Redis to Backend:**
+   - Click on your **Backend Service** card.
+   - Go to **Variables**.
+   - Add `REDIS_URL` with value `${{Redis.REDIS_URL}}`.
+     - *Note:* Railway might auto-inject `REDIS_URL` if they are in the same project, but setting it explicitly using the reference `${{...}}` ensures it connects to the internal private network.
+
+4. **Deploy:**
+   - The backend might have failed initially if variables weren't set.
+   - Once all variables (including `DATABASE_URL_OVERRIDE` and `REDIS_URL`) are set, a new deployment should trigger automatically (or click **Redeploy**).
 
 ## 5. Health Check
 1. Go to **Settings > Service**.
