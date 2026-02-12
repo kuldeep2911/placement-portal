@@ -47,13 +47,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {/* Logo */}
                 <div className="p-6 border-b border-gray-100 flex-shrink-0">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center">
-                            <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                            </svg>
-                        </div>
+                        <img
+                            src="/Untitled%20design%20(2).png"
+                            alt="CERGrow"
+                            className="h-14 w-auto object-contain"
+                        />
                         <div>
-                            <h1 className="font-bold text-gray-900">MUJ Placement</h1>
+
                             <p className="text-xs text-gray-500">Admin Portal</p>
                         </div>
                     </div>

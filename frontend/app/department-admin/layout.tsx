@@ -50,13 +50,13 @@ export default function DepartmentAdminLayout({ children }: { children: React.Re
                 {/* Logo */}
                 <div className="p-6 border-b border-gray-100 flex-shrink-0">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center">
-                            <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                            </svg>
-                        </div>
+                        <img
+                            src="/Untitled%20design%20(2).png"
+                            alt="CERGrow"
+                            className="h-14 w-auto object-contain"
+                        />
                         <div>
-                            <h1 className="font-bold text-gray-900">Department Portal</h1>
+
                             <p className="text-xs text-emerald-600 font-medium">{branch} Branch</p>
                         </div>
                     </div>

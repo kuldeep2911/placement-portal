@@ -44,12 +44,13 @@ export default function LoginPage() {
             <div className="w-full max-w-md">
                 {/* Logo */}
                 <div className="text-center mb-8">
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl gradient-primary mb-4">
-                        <svg className="w-8 h-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                        </svg>
+                    <div className="flex justify-center mb-6">
+                        <img
+                            src="/main-login-page-logo.png"
+                            alt="CERGrow"
+                            className="h-42 w-auto object-contain"
+                        />
                     </div>
-                    <h1 className="text-2xl font-bold text-gray-900">MUJ Placement Portal</h1>
                     <p className="text-gray-500 mt-1">Sign in to your account</p>
                 </div>
 
@@ -121,7 +122,7 @@ export default function LoginPage() {
                 </div>
 
                 <p className="text-center text-gray-500 text-sm mt-6">
-                    Manipal University Jaipur © 2024
+                    Powered by CERGrow © {new Date().getFullYear()}
                 </p>
             </div>
         </div>
