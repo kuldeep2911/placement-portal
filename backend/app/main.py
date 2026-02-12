@@ -31,8 +31,10 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("CRITICAL SECURITY RISK: You are deploying with the default SECRET_KEY. Set SECRET_KEY env variable!")
     
     # DEBUG: Print DB Config
-    print(f"DEBUG: Connecting to DB Host: {settings.POSTGRES_HOST}")
-    print(f"DEBUG: Connecting as User: {settings.POSTGRES_USER}")
+    db_url = settings.DATABASE_URL
+    # Mask password for safe logging
+    safe_url = db_url.split("@")[-1] if "@" in db_url else "UNKNOWN"
+    print(f"DEBUG: Connecting to Database at: ...@{safe_url}")
     
     # 2. Database Init
     await init_db()
