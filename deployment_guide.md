@@ -19,6 +19,7 @@ Configure the following variables in Railway > Settings > Variables:
 | `PORT` | Railway sets this automatically (usually matches our default 8000 or arbitrary). Our Dockerfile uses `${PORT:-8000}`. |
 | `DATABASE_URL` | **Crucial:** Copy the `Connection String (URI)` directly from Supabase > Settings > Database. <br>Format: `postgresql://postgres:[PASSWORD]@[HOST]:[PORT]/postgres`. <br>**Note:** Our code automatically handles the driver change, so you can just paste the default Supabase URL (starting with `postgresql://` or `postgres://`). |
 | `SECRET_KEY` | Generate a secure random string (e.g. `openssl rand -hex 32`). |
+| `FRONTEND_URL` | **Important:** Set this to your Vercel URL (e.g., `https://placement-portal.vercel.app`) so email links (activation, resets) point to the right place. |
 | `DEBUG` | `False` |
 | `CORS_ORIGINS` | JSON list of allowed origins. e.g. `["https://your-frontend.vercel.app"]` |
 | `SUPABASE_URL` | From Supabase > Settings > API. |

@@ -25,11 +25,11 @@ class Settings(BaseSettings):
     ACTIVATION_TOKEN_EXPIRE_HOURS: int = 48
     
     # Database
-    POSTGRES_HOST: str = "localhost"
-    POSTGRES_PORT: int = 5432
-    POSTGRES_USER: str = "postgres"
-    POSTGRES_PASSWORD: str = "postgres"
-    POSTGRES_DB: str = "placement_portal"
+    #POSTGRES_HOST: str = "localhost"
+    #POSTGRES_PORT: int = 5432
+    #POSTGRES_USER: str = "postgres"
+    #POSTGRES_PASSWORD: str = "postgres"
+    #POSTGRES_DB: str = "placement_portal"
     
     # Allow explicit DATABASE_URL override (Standard Railway Env Var)
     from pydantic import Field
