@@ -84,7 +84,7 @@ class Settings(BaseSettings):
     
     # Resend API
     RESEND_API_KEY: str = ""
-    EMAIL_FROM: str = "Placement Portal <noreply@placement.portal>"
+    EMAIL_FROM: str = "onboarding@resend.dev"
     
     # Storage (Supabase)
     SUPABASE_URL: str = "https://your-project.supabase.co"
