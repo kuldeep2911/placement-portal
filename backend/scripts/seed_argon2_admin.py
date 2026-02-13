@@ -21,15 +21,6 @@ async def seed_admin():
     email = "admin1@muj.manipal.edu"
     password = "admin123"
     
-    # Try hashing with app logic first, fallback to direct argon2
-    try:
-        hashed_pwd = hash_password(password)
-    except Exception as e:
-        logger.warning(f"App hash_password failed ({e}), trying direct argon2...")
-        from argon2 import PasswordHasher
-        ph = PasswordHasher()
-        hashed_pwd = ph.hash(password)
-
     async with AsyncSessionLocal() as session:
         try:
             # Check if user exists
