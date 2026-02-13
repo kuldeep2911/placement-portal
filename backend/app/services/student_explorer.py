@@ -64,6 +64,9 @@ MAPPING RULES:
 - "above X cgpa", "cgpa > X", "more than X cgpa" -> min_cgpa: X
 - "below X cgpa", "cgpa < X", "less than X cgpa" -> max_cgpa: X
 - "12th above X%", "12th percentage > X" -> min_12th_percent: X
+- "batch 2025", "2025 batch", "2021-2025" -> batch: "2025"
+- If the query looks like a person's name (e.g., "Rahul", "Aditi", "Sharma") -> name: "Rahul"
+- If the query is just a generic term not matching above rules -> name: "term"
 
 **DEEP SEARCH RULES (Extract specific keywords):**
 - "React project", "Project using Go" -> project_keywords: ["React", "Go"]
@@ -76,6 +79,7 @@ OUTPUT SCHEMA (return ONLY this JSON, nothing else):
   "name": string or null,
   "branch": string or null,
   "course": string or null,
+  "batch": string or null,
   "min_cgpa": float or null,
   "max_cgpa": float or null,
   "year": int or null,
@@ -109,6 +113,7 @@ class SearchFilters(BaseModel):
     name: Optional[str] = None
     branch: Optional[str] = None
     course: Optional[str] = None
+    batch: Optional[str] = None
     min_cgpa: Optional[float] = None
     max_cgpa: Optional[float] = None
     year: Optional[int] = None
@@ -141,13 +146,16 @@ class StudentExplorerService:
         query: str, 
         page: int = 1, 
         page_size: int = 20,
-        branch_filter: Optional[str] = None
+        branch_filter: Optional[str] = None,
+        batch_filter: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Main search method: Parse query with Groq, apply SQL filters.
         branch_filter: If provided, only returns students from this branch (for department admins)
+        batch_filter: Explicit filter from UI
         """
         try:
+            logger.info(f"Received search query: '{query}'")
             # Step 1: Parse query with Groq LLM
             filters = await self._ai_parse_query(query)
             logger.info(f"Parsed filters: {filters.model_dump(exclude_none=True)}")
@@ -168,6 +176,12 @@ class StudentExplorerService:
             
             if filters.course:
                 conditions.append(Student.course.ilike(f"%{filters.course}%"))
+
+            # Apply explicit batch filter from UI with precedence, or fallback to NL inferred
+            if batch_filter:
+                conditions.append(Student.batch.ilike(f"%{batch_filter}%"))
+            elif filters.batch:
+                conditions.append(Student.batch.ilike(f"%{filters.batch}%"))
             
             if filters.year:
                 conditions.append(Student.year == filters.year)

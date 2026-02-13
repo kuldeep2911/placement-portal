@@ -21,6 +21,7 @@ router = APIRouter(prefix="/admin/student-explorer", tags=["Student Explorer"])
 
 class SearchRequest(BaseModel):
     query: str
+    batch: Optional[str] = None
     page: int = 1
     page_size: int = 20
 
@@ -74,7 +75,8 @@ async def search_students(
         query=request.query,
         page=request.page,
         page_size=request.page_size,
-        branch_filter=branch_filter
+        branch_filter=branch_filter,
+        batch_filter=request.batch
     )
     
     return result
