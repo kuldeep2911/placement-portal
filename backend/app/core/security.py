@@ -12,17 +12,26 @@ from app.config import settings
 
 
 # Password hashing context
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Replaced bcrypt with argon2 to prevent C-extension crashes in Railway
+pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
 
 
 def hash_password(password: str) -> str:
-    """Hash a password using bcrypt."""
+    """Hash a password using argon2."""
+    print("DEBUG: Hashing password with Argon2...", flush=True)
     return pwd_context.hash(password)
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against its hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+    print("DEBUG: Verifying password with Argon2...", flush=True)
+    try:
+        result = pwd_context.verify(plain_password, hashed_password)
+        print(f"DEBUG: Argon2 Verification Result: {result}", flush=True)
+        return result
+    except Exception as e:
+        print(f"CRITICAL ERROR: Argon2 verify failed: {e}", flush=True)
+        return False
 
 
 def create_access_token(
