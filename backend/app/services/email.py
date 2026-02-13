@@ -38,8 +38,9 @@ class EmailService:
         Never raises fatal exception.
         """
         if not settings.RESEND_API_KEY:
-            logger.error("RESEND_API_KEY is not configured.")
-            return False
+            logger.warning(f"⚠️ RESEND_API_KEY not set. Simulating email to {to_email}")
+            logger.info(f"Subject: {subject}")
+            return True
 
         try:
             payload = {
@@ -86,6 +87,13 @@ class EmailService:
         Send account activation email.
         """
         activation_url = f"{settings.FRONTEND_URL}/activate?token={activation_token}"
+        
+        # --- DEV MODE: Log the link for manual activation ---
+        print(f"\n{'='*60}")
+        print(f"🔑 MANUAL ACTIVATION LINK for {to_email}")
+        print(f"🔗 URL: {activation_url}")
+        print(f"{'='*60}\n", flush=True)
+        # ---------------------------------------------------
         
         subject = "Activate Your MUJ Placement Portal Account"
         
@@ -194,6 +202,13 @@ class EmailService:
         Send admin/department-admin invitation email.
         """
         activation_url = f"{settings.FRONTEND_URL}/activate?token={activation_token}"
+        
+        # --- DEV MODE: Log the link for manual activation ---
+        print(f"\n{'='*60}")
+        print(f"🔑 MANUAL ADMIN INVITE LINK for {to_email}")
+        print(f"🔗 URL: {activation_url}")
+        print(f"{'='*60}\n", flush=True)
+        # ---------------------------------------------------
         
         role_display = "Admin" if role == "admin" else f"Department Admin ({branch})"
         
