@@ -38,8 +38,7 @@ async def download_template(
         "branch", 
         "course",
         "cgpa", 
-        "phone",
-        "batch"
+        "phone"
     ])
     
     # Add a sample row to guide the user
@@ -50,8 +49,7 @@ async def download_template(
         "Computer Science", 
         "B.Tech",
         8.5, 
-        "9876543210",
-        "2025"
+        "9876543210"
     ]
     
     # Save to BytesIO
@@ -164,6 +162,41 @@ async def get_upload_history(
             for u in uploads
         ]
     }
+
+
+@router.post("/test-email")
+async def send_test_email(
+    to_email: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_admin_user)
+):
+    """Send a test email to verify SMTP configuration."""
+    from app.services.email import email_service
+    import logging
+    
+    logger = logging.getLogger(__name__)
+    logger.info(f"Attempting to send test email to {to_email}")
+    
+    try:
+        success = await email_service.send_email(
+            to_email=to_email,
+            subject="Test Email from MUJ Placement Portal",
+            html_content=f"<h1>Test Email</h1><p>This is a test email sent from the admin panel by {current_user.email}.</p><p>If you received this, SMTP is working correctly.</p>",
+            text_content=f"Test Email\n\nThis is a test email sent from the admin panel by {current_user.email}.\nIf you received this, SMTP is working correctly."
+        )
+        
+        if success:
+            logger.info("Test email sent success signal.")
+            return {"status": "success", "message": f"Test email sent to {to_email}"}
+        else:
+            logger.error("Test email returned failure signal.")
+            raise HTTPException(status_code=500, detail="Email service returned failure. Check server logs.")
+            
+    except Exception as e:
+        logger.error(f"Test email raised exception: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to send email: {str(e)}")
 
 
 @router.post("/students/add")

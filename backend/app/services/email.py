@@ -62,7 +62,12 @@ class EmailService:
             )
             return True
         except Exception as e:
-            print(f"Email sending failed: {e}")
+            import logging
+            import traceback
+            logger = logging.getLogger(__name__)
+            logger.error(f"Email sending failed to {to_email}: {str(e)}")
+            logger.error(traceback.format_exc())
+            print(f"CRITICAL EMAIL ERROR: {e}", flush=True)
             return False
     
     async def send_activation_email(
