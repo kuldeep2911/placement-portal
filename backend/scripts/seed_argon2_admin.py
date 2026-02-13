@@ -21,6 +21,15 @@ async def seed_admin():
     email = "admin1@muj.manipal.edu"
     password = "admin123"
     
+    # Try hashing with app logic first, fallback to direct argon2
+    try:
+        hashed_pwd = hash_password(password)
+    except Exception as e:
+        logger.warning(f"App hash_password failed ({e}), trying direct argon2...")
+        from argon2 import PasswordHasher
+        ph = PasswordHasher()
+        hashed_pwd = ph.hash(password)
+
     async with AsyncSessionLocal() as session:
         try:
             # Check if user exists
@@ -29,7 +38,7 @@ async def seed_admin():
             
             if existing_user:
                 logger.info(f"User {email} already exists. Updating password...")
-                existing_user.password_hash = hash_password(password)
+                existing_user.password_hash = hashed_pwd
                 existing_user.role = UserRole.ADMIN
                 existing_user.is_active = True
                 existing_user.is_verified = True
@@ -37,7 +46,7 @@ async def seed_admin():
                 logger.info(f"Creating new admin user {email}...")
                 new_user = User(
                     email=email,
-                    password_hash=hash_password(password),
+                    password_hash=hashed_pwd,
                     role=UserRole.ADMIN,
                     is_active=True,
                     is_verified=True
