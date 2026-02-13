@@ -20,44 +20,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-@router.get("/debug/db")
-async def debug_db(db: AsyncSession = Depends(get_db)):
-    """Test Database Connection."""
-    try:
-        print("DEBUG: Testing Database Connection...", flush=True)
-        # Simple query
-        result = await db.execute(select(1))
-        val = result.scalar()
-        print(f"DEBUG: Database OK. Result: {val}", flush=True)
-        return {"status": "ok", "db_response": val}
-    except Exception as e:
-        print(f"CRITICAL: Database Connection Failed: {e}", flush=True)
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
-
-@router.get("/debug/bcrypt")
-async def debug_bcrypt():
-    """Test Bcrypt Hashing (CPU Bound)."""
-    try:
-        print("DEBUG: Testing Bcrypt Hashing...", flush=True)
-        from passlib.context import CryptContext
-        pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-        
-        test_pass = "testpassword123"
-        print("DEBUG: Hashing...", flush=True)
-        hashed = pwd_context.hash(test_pass)
-        print(f"DEBUG: Hashed: {hashed[:10]}...", flush=True)
-        
-        print("DEBUG: Verifying...", flush=True)
-        valid = pwd_context.verify(test_pass, hashed)
-        print(f"DEBUG: Verified: {valid}", flush=True)
-        
-        return {"status": "ok", "valid": valid}
-    except Exception as e:
-        print(f"CRITICAL: Bcrypt Failed: {e}", flush=True)
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Bcrypt Error: {str(e)}")
-
 
 @router.post("/login", response_model=TokenResponse)
 async def login(
