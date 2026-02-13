@@ -6,31 +6,40 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Optional, Any
 from jose import jwt, JWTError
-from passlib.context import CryptContext
+import bcrypt
 
 from app.config import settings
 
 
 # Password hashing context
-# Replaced bcrypt with argon2 to prevent C-extension crashes in Railway
-pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
+# Reverted to bcrypt as requested by user - Using direct bcrypt lib due to passlib compatibility issues with bcrypt 4.x
+# pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def hash_password(password: str) -> str:
-    """Hash a password using argon2."""
-    print("DEBUG: Hashing password with Argon2...", flush=True)
-    return pwd_context.hash(password)
+    """Hash a password using bcrypt."""
+    print("DEBUG: Hashing password with Bcrypt...", flush=True)
+    # Generate a salt and hash the password
+    # salt defaults to 12 rounds in bcrypt.gensalt()
+    pwd_bytes = password.encode('utf-8')
+    salt = bcrypt.gensalt()
+    hashed = bcrypt.hashpw(pwd_bytes, salt)
+    return hashed.decode('utf-8')
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against its hash."""
-    print("DEBUG: Verifying password with Argon2...", flush=True)
+    print("DEBUG: Verifying password with Bcrypt...", flush=True)
     try:
-        result = pwd_context.verify(plain_password, hashed_password)
-        print(f"DEBUG: Argon2 Verification Result: {result}", flush=True)
+        # bcrypt.checkpw requires bytes
+        pwd_bytes = plain_password.encode('utf-8')
+        hash_bytes = hashed_password.encode('utf-8')
+        
+        result = bcrypt.checkpw(pwd_bytes, hash_bytes)
+        print(f"DEBUG: Bcrypt Verification Result: {result}", flush=True)
         return result
     except Exception as e:
-        print(f"CRITICAL ERROR: Argon2 verify failed: {e}", flush=True)
+        print(f"CRITICAL ERROR: Bcrypt verify failed: {e}", flush=True)
         return False
 
 
