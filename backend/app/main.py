@@ -44,13 +44,20 @@ async def lifespan(app: FastAPI):
     logging.getLogger("uvicorn").info(f"Starting application with DB_POOL_SIZE={settings.DB_POOL_SIZE if hasattr(settings, 'DB_POOL_SIZE') else 40}")
     
     # 4. Redis cache
-    from app.core.redis import redis_client
-    await redis_client.connect()
+    try:
+        from app.core.redis import redis_client
+        await redis_client.connect()
+    except Exception as e:
+        print(f"CRITICAL WARNING: Redis initialization failed: {e}", flush=True)
+        # We proceed without Redis
     
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     yield
     # Shutdown
-    await redis_client.close()
+    try:
+        await redis_client.close()
+    except Exception as e:
+        print(f"ERROR: Redis shutdown failed: {e}", flush=True)
     await close_db()
 
 

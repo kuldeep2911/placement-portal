@@ -40,4 +40,4 @@ EXPOSE 8000
 
 # Run with Gunicorn + Uvicorn workers
 # Railway provides $PORT env var, we use it or default to 8000
-CMD ["sh", "-c", "exec gunicorn app.main:app -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:${PORT:-8000} --workers 4"]
+CMD ["sh", "-c", "exec gunicorn app.main:app -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:${PORT:-8000} --workers 2"]
