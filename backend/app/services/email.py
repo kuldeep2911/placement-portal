@@ -1,27 +1,29 @@
 """
 Email Service
-SMTP email sending with templates
+Resend API integration for transactional emails
 """
 import asyncio
 from typing import List, Optional
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-import aiosmtplib
-from jinja2 import Template
-
+import httpx
+import logging
 from app.config import settings
 
+logger = logging.getLogger(__name__)
+
+RESEND_URL = "https://api.resend.com/emails"
 
 class EmailService:
-    """Service for sending emails."""
+    """Service for sending emails via Resend API."""
     
     def __init__(self):
-        self.host = settings.SMTP_HOST
-        self.port = settings.SMTP_PORT
-        self.username = settings.SMTP_USER
-        self.password = settings.SMTP_PASSWORD
-        self.from_email = settings.SMTP_FROM_EMAIL
-        self.from_name = settings.SMTP_FROM_NAME
+        # Configure logging to console if not already configured
+        if not logger.handlers:
+            console_handler = logging.StreamHandler()
+            console_handler.setLevel(logging.INFO)
+            formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+            console_handler.setFormatter(formatter)
+            logger.addHandler(console_handler)
+            logger.setLevel(logging.INFO)
     
     async def send_email(
         self,
@@ -31,44 +33,48 @@ class EmailService:
         text_content: Optional[str] = None
     ) -> bool:
         """
-        Send an email.
-        
-        Args:
-            to_email: Recipient email
-            subject: Email subject
-            html_content: HTML body
-            text_content: Plain text body (optional)
-        
-        Returns:
-            True if sent successfully
+        Send email using Resend API.
+        Returns True if successful, False otherwise.
+        Never raises fatal exception.
         """
-        try:
-            message = MIMEMultipart("alternative")
-            message["From"] = f"{self.from_name} <{self.from_email}>"
-            message["To"] = to_email
-            message["Subject"] = subject
-            
-            if text_content:
-                message.attach(MIMEText(text_content, "plain"))
-            message.attach(MIMEText(html_content, "html"))
-            
-            await aiosmtplib.send(
-                message,
-                hostname=self.host,
-                port=self.port,
-                username=self.username,
-                password=self.password,
-                start_tls=True,
-            )
-            return True
-        except Exception as e:
-            import logging
-            import traceback
-            logger = logging.getLogger(__name__)
-            logger.error(f"Email sending failed to {to_email}: {str(e)}")
-            logger.error(traceback.format_exc())
-            print(f"CRITICAL EMAIL ERROR: {e}", flush=True)
+        if not settings.RESEND_API_KEY:
+            logger.error("RESEND_API_KEY is not configured.")
             return False
+
+        try:
+            payload = {
+                "from": settings.EMAIL_FROM,
+                "to": [to_email],
+                "subject": subject,
+                "html": html_content,
+            }
+            
+            # Include text content if provided (good practice for deliverability)
+            if text_content:
+                payload["text"] = text_content
+
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(
+                    RESEND_URL,
+                    headers={
+                        "Authorization": f"Bearer {settings.RESEND_API_KEY}",
+                        "Content-Type": "application/json",
+                    },
+                    json=payload,
+                )
+
+            if response.status_code >= 400:
+                logger.error(f"Resend API error: {response.status_code} - {response.text}")
+                return False
+
+            logger.info(f"Email successfully sent to {to_email}")
+            return True
+
+        except Exception as e:
+            logger.exception(f"Email sending failed to {to_email}: {str(e)}")
+            return False
+            
+    # --- Helper methods preserved from original implementation ---
     
     async def send_activation_email(
         self,
@@ -78,14 +84,6 @@ class EmailService:
     ) -> bool:
         """
         Send account activation email.
-        
-        Args:
-            to_email: Student email
-            student_name: Student's name
-            activation_token: Secure activation token
-        
-        Returns:
-            True if sent successfully
         """
         activation_url = f"{settings.FRONTEND_URL}/activate?token={activation_token}"
         
@@ -163,12 +161,6 @@ class EmailService:
     ) -> dict:
         """
         Send activation emails in bulk.
-        
-        Args:
-            recipients: List of recipient dicts
-        
-        Returns:
-            Dict with success/failure counts
         """
         results = {"sent": 0, "failed": 0, "errors": []}
         
@@ -185,7 +177,7 @@ class EmailService:
                 results["failed"] += 1
                 results["errors"].append(recipient["email"])
             
-            # Rate limiting
+            # Rate limiting regarding Resend API limits (usually quite high, but good to be safe)
             await asyncio.sleep(0.1)
         
         return results
@@ -200,15 +192,6 @@ class EmailService:
     ) -> bool:
         """
         Send admin/department-admin invitation email.
-        
-        Args:
-            to_email: Admin email
-            role: 'admin' or 'department_admin'
-            activation_token: Secure activation token
-            branch: Branch for department admins
-        
-        Returns:
-            True if sent successfully
         """
         activation_url = f"{settings.FRONTEND_URL}/activate?token={activation_token}"
         

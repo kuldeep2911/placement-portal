@@ -82,6 +82,10 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = "your-app-password"
     SMTP_FROM_EMAIL: str = "admin@placement.portal"
     
+    # Resend API
+    RESEND_API_KEY: str = ""
+    EMAIL_FROM: str = "Placement Portal <noreply@placement.portal>"
+    
     # Storage (Supabase)
     SUPABASE_URL: str = "https://your-project.supabase.co"
     SUPABASE_KEY: str = "your-service-role-key"
