@@ -1,4 +1,5 @@
-"""Auth Router - Authentication endpoints"""
+import logging
+import traceback
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -13,6 +14,10 @@ from app.core.security import (
 )
 from app.config import settings
 
+# Setup logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
@@ -22,35 +27,62 @@ async def login(
     db: AsyncSession = Depends(get_db)
 ):
     """Authenticate user and return JWT tokens."""
-    result = await db.execute(
-        select(User).where(User.email == form_data.username.lower())
-    )
-    user = result.scalar_one_or_none()
+    print(f"DEBUG: Login request received for email: {form_data.username}", flush=True)
     
-    if not user or not user.password_hash:
-        raise HTTPException(status_code=401, detail="Invalid credentials")
-    
-    if not verify_password(form_data.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Invalid credentials")
-    
-    if not user.is_active:
-        raise HTTPException(status_code=403, detail="Account not activated")
-    
-    # Update last login
-    user.last_login = datetime.utcnow()
-    await db.commit()
-    
-    # Generate tokens
-    token_data = {"sub": str(user.id), "email": user.email, "role": user.role.value}
-    access_token = create_access_token(token_data)
-    refresh_token = create_refresh_token(token_data)
-    
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        user=UserResponse.model_validate(user)
-    )
+    try:
+        print("DEBUG: Executing DB query...", flush=True)
+        result = await db.execute(
+            select(User).where(User.email == form_data.username.lower())
+        )
+        user = result.scalar_one_or_none()
+        print(f"DEBUG: DB query complete. User found: {user is not None}", flush=True)
+        
+        if not user or not user.password_hash:
+            print("DEBUG: User not found or no password hash.", flush=True)
+            raise HTTPException(status_code=401, detail="Invalid credentials")
+        
+        print(f"DEBUG: Verifying password for user {user.id}...", flush=True)
+        # Verify password (CPU intensive - potential crash point if C-extension fails)
+        is_valid = verify_password(form_data.password, user.password_hash)
+        print(f"DEBUG: Password verification result: {is_valid}", flush=True)
+        
+        if not is_valid:
+            raise HTTPException(status_code=401, detail="Invalid credentials")
+        
+        if not user.is_active:
+            print("DEBUG: User account is not active.", flush=True)
+            raise HTTPException(status_code=403, detail="Account not activated")
+        
+        # Update last login
+        print("DEBUG: Updating last_login...", flush=True)
+        user.last_login = datetime.utcnow()
+        await db.commit()
+        
+        # Generate tokens
+        print("DEBUG: Generating tokens...", flush=True)
+        token_data = {"sub": str(user.id), "email": user.email, "role": user.role.value}
+        access_token = create_access_token(token_data)
+        refresh_token = create_refresh_token(token_data)
+        print("DEBUG: Tokens generated successfully.", flush=True)
+        
+        return TokenResponse(
+            access_token=access_token,
+            refresh_token=refresh_token,
+            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            user=UserResponse.model_validate(user)
+        )
+        
+    except HTTPException:
+        # Re-raise standard HTTP exceptions so FastAPI handles them (401, 403, etc.)
+        raise
+    except Exception as e:
+        # Catch unexpected errors to prevent 502 Crash
+        print(f"CRITICAL ERROR in /login: {str(e)}", flush=True)
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Login failed due to server error: {str(e)}"
+        )
 
 
 @router.get("/verify-token")
