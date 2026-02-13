@@ -67,11 +67,21 @@ async def update_basic_details(
     update_data = data.model_dump(exclude_unset=True)
     
     # Handle date of birth conversion
-    if 'date_of_birth' in update_data and update_data['date_of_birth']:
-        try:
-            update_data['date_of_birth'] = datetime.fromisoformat(update_data['date_of_birth'])
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid date format for date_of_birth")
+    # Handle date of birth conversion
+    if 'date_of_birth' in update_data:
+        dob = update_data['date_of_birth']
+        if not dob:  # Handle empty string or null
+            update_data['date_of_birth'] = None
+        else:
+            try:
+                update_data['date_of_birth'] = datetime.fromisoformat(dob)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid date format for date_of_birth")
+
+    # Sanitize other potential empty strings
+    for field in ['gender', 'personal_email', 'github_url', 'linkedin_url', 'portfolio_url']:
+        if field in update_data and update_data[field] == "":
+             update_data[field] = None
     
     for field, value in update_data.items():
         setattr(student, field, value)
