@@ -149,16 +149,23 @@ export default function ShortlistsPage() {
         }
         setExporting(true)
         try {
+            // Expand 'shortlisted' to include 'selected' and 'rejected' to match UI view
+            const apiStatusFilter = new Set(exportStatusFilter)
+            if (apiStatusFilter.has('shortlisted')) {
+                apiStatusFilter.add('selected')
+                apiStatusFilter.add('rejected')
+            }
+
             const res = await adminApi.exportShortlist(
                 selectedJob,
                 exportColumns, // Already an array in the correct order
                 'csv',
-                Array.from(exportStatusFilter)
+                Array.from(apiStatusFilter)
             )
             const url = URL.createObjectURL(res.data)
             const a = document.createElement('a')
             a.href = url
-            a.download = `shortlist_${selectedJob}.csv`
+            a.download = `shortlist_${selectedJob}.xlsx`
             a.click()
             URL.revokeObjectURL(url)
             setShowExportModal(false)

@@ -100,11 +100,18 @@ export default function DeptAdminShortlistsPage() {
         }
         setExporting(true)
         try {
+            // Expand 'shortlisted' to include 'selected' and 'rejected' to match UI view
+            const apiStatusFilter = new Set(exportStatusFilter)
+            if (apiStatusFilter.has('shortlisted')) {
+                apiStatusFilter.add('selected')
+                apiStatusFilter.add('rejected')
+            }
+
             const res = await adminApi.exportShortlist(
                 selectedJob,
                 exportColumns,
                 'xlsx',
-                Array.from(exportStatusFilter)
+                Array.from(apiStatusFilter)
             )
             const url = URL.createObjectURL(res.data)
             const a = document.createElement('a')

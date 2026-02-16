@@ -1,0 +1,19 @@
+Connected to DB.
+
+--- Found Job with Enrollments: SDE (241bd98a-8d94-40ab-94fb-a398a523d370) ---
+Status Distribution: {'selected': 1}
+
+--- Testing Filter: ['shortlisted'] ---
+Expected count based on status: 0
+XLSX Result Size: 0 bytes
+Export returned empty bytes.
+
+--- Testing Filter: ['enrolled'] ---
+Expected count based on status: 0
+XLSX Result Size: 0 bytes
+Export returned empty bytes.
+
+--- Testing Filter: ['shortlisted', 'enrolled', 'selected', 'rejected'] ---
+Expected count based on status: 1
+XLSX Result Size: 5005 bytes
+Export generated successfully.
