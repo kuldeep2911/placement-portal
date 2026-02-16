@@ -258,7 +258,7 @@ export default function DeptAdminShortlistsPage() {
                 c.registration_number?.toLowerCase().includes(search.toLowerCase())
 
             if (statusFilter === 'all') return matchesSearch
-            if (statusFilter === 'shortlisted') return matchesSearch && (c.status === 'shortlisted' || c.status === 'selected')
+            if (statusFilter === 'shortlisted') return matchesSearch && (c.status === 'shortlisted' || c.status === 'selected' || c.status === 'rejected')
             if (statusFilter === 'applied') return matchesSearch && c.status === 'enrolled'
             if (statusFilter === 'rejected') return matchesSearch && c.status === 'rejected'
 
@@ -342,7 +342,6 @@ export default function DeptAdminShortlistsPage() {
                             <option value="all">All Status</option>
                             <option value="applied">Applied</option>
                             <option value="shortlisted">Shortlisted</option>
-                            <option value="rejected">Rejected</option>
                         </select>
                     </div>
                     {selectedIds.size > 0 && (

@@ -1,0 +1,15 @@
+Connected to DB.
+
+--- Found Job with Enrollments: SDE (241bd98a-8d94-40ab-94fb-a398a523d370) ---
+
+--- Testing CSV Export ---
+CSV Result Size: 90 bytes
+CSV Filename: export_20260216_164540.csv
+
+--- Testing XLSX Format ---
+XLSX Result Size: 5004 bytes
+XLSX Filename: export_20260216_164540.xlsx
+
+--- Testing 'excel' Format ---
+Excel Result Size: 5004 bytes
+Excel Filename: export_20260216_164541.xlsx

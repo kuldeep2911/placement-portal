@@ -188,7 +188,7 @@ class ExportService:
         if format == "csv":
             df.to_csv(output, index=False, encoding='utf-8-sig')
             return output.getvalue(), f"export_{ts}.csv"
-        elif format == "excel":
+        elif format == "excel" or format == "xlsx":
             df.to_excel(output, index=False, engine='openpyxl')
             return output.getvalue(), f"export_{ts}.xlsx"
         return b"", "export.txt"
