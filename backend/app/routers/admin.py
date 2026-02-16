@@ -239,7 +239,7 @@ async def add_individual_student(
     # Create user account
     activation_token, expires = create_activation_token()
     user = UserModel(
-        email=data["email"],
+        email=data["email"].lower(),
         role=UserRole.STUDENT,
         is_active=False,
         activation_token=activation_token,
