@@ -159,7 +159,7 @@ export default function ShortlistsPage() {
             const res = await adminApi.exportShortlist(
                 selectedJob,
                 exportColumns, // Already an array in the correct order
-                'csv',
+                'xlsx',
                 Array.from(apiStatusFilter)
             )
             const url = URL.createObjectURL(res.data)

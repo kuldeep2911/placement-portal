@@ -107,11 +107,11 @@ export default function RankingsPage() {
         }
         setExporting(true)
         try {
-            const res = await adminApi.exportShortlist(selectedJob, exportColumns, 'csv')
+            const res = await adminApi.exportShortlist(selectedJob, exportColumns, 'xlsx')
             const url = URL.createObjectURL(res.data)
             const a = document.createElement('a')
             a.href = url
-            a.download = 'rankings.csv'
+            a.download = 'rankings.xlsx'
             a.click()
             setShowExportModal(false)
         } catch (err) {

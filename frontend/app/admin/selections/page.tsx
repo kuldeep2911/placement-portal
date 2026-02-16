@@ -153,13 +153,13 @@ export default function SelectionsPage() {
             const res = await adminApi.exportShortlist(
                 selectedJob,
                 exportColumns, // Already an array in the correct order
-                'csv',
+                'xlsx',
                 Array.from(exportStatusFilter)
             )
             const url = URL.createObjectURL(res.data)
             const a = document.createElement('a')
             a.href = url
-            a.download = `selections_${selectedJob}.csv`
+            a.download = `selections_${selectedJob}.xlsx`
             a.click()
             URL.revokeObjectURL(url)
             setShowExportModal(false)

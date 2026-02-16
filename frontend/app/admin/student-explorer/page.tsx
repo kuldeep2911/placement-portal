@@ -496,12 +496,12 @@ export default function StudentExplorerPage() {
             const res = await studentExplorerApi.exportStudents(
                 Array.from(selectedIds),
                 exportColumns, // Already an array in the correct order
-                'csv'
+                'xlsx'
             )
             const url = URL.createObjectURL(res.data)
             const a = document.createElement('a')
             a.href = url
-            a.download = `students_export_${new Date().toISOString().slice(0, 10)}.csv`
+            a.download = `students_export_${new Date().toISOString().slice(0, 10)}.xlsx`
             a.click()
             URL.revokeObjectURL(url)
             setShowExportModal(false)
