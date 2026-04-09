@@ -173,6 +173,7 @@ export const adminApi = {
 
 // Analytics API
 export const analyticsApi = {
+    getOverview: () => api.get('/analytics/overview'),
     getDashboard: () => api.get('/analytics/dashboard'),
     getSkillDistribution: () => api.get('/analytics/skills/distribution'),
     getSkillDemand: () => api.get('/analytics/skills/demand'),

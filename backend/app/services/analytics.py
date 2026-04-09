@@ -294,6 +294,102 @@ class AnalyticsService:
             
         return trends
 
+    async def get_placement_funnel(self, branch_filter: Optional[str] = None) -> Dict:
+        """Get placement pipeline funnel counts: enrolled → shortlisted → selected → rejected."""
+        base = select(Enrollment).join(Student, Enrollment.student_id == Student.id)
+        if branch_filter:
+            base = base.where(Student.branch == branch_filter)
+
+        total = await self.db.scalar(
+            select(func.count()).select_from(base.subquery())
+        ) or 0
+        shortlisted = await self.db.scalar(
+            select(func.count()).select_from(
+                base.where(Enrollment.shortlisted_at.isnot(None)).subquery()
+            )
+        ) or 0
+        selected = await self.db.scalar(
+            select(func.count()).select_from(
+                base.where(Enrollment.status == EnrollmentStatus.SELECTED).subquery()
+            )
+        ) or 0
+        rejected = await self.db.scalar(
+            select(func.count()).select_from(
+                base.where(Enrollment.status == EnrollmentStatus.REJECTED).subquery()
+            )
+        ) or 0
+
+        return {
+            "enrolled": total,
+            "shortlisted": shortlisted,
+            "selected": selected,
+            "rejected": rejected,
+            "shortlist_rate": round(shortlisted / max(total, 1) * 100, 1),
+            "selection_rate": round(selected / max(total, 1) * 100, 1),
+        }
+
+    async def get_branch_breakdown(self) -> List[Dict]:
+        """Per-branch enrollment and placement counts."""
+        from sqlalchemy import case
+
+        result = await self.db.execute(
+            select(
+                Student.branch,
+                func.count(Student.id).label("total_students"),
+                func.count(Enrollment.id).label("total_enrolled"),
+                func.count(
+                    case((Enrollment.status == EnrollmentStatus.SELECTED, Enrollment.id))
+                ).label("total_selected"),
+            )
+            .outerjoin(Enrollment, Enrollment.student_id == Student.id)
+            .group_by(Student.branch)
+            .order_by(func.count(Student.id).desc())
+        )
+        rows = result.fetchall()
+        return [
+            {
+                "branch": r.branch,
+                "total_students": r.total_students,
+                "total_enrolled": r.total_enrolled,
+                "total_selected": r.total_selected,
+                "placement_rate": round(r.total_selected / max(r.total_students, 1) * 100, 1),
+            }
+            for r in rows if r.branch
+        ]
+
+    async def get_top_companies(self, branch_filter: Optional[str] = None, limit: int = 10) -> List[Dict]:
+        """Get companies with most placements."""
+        query = (
+            select(Job.company, func.count(Enrollment.id).label("placements"))
+            .join(Enrollment, Enrollment.job_id == Job.id)
+            .where(Enrollment.status == EnrollmentStatus.SELECTED)
+        )
+        if branch_filter:
+            query = query.join(Student, Enrollment.student_id == Student.id).where(
+                Student.branch == branch_filter
+            )
+        query = query.group_by(Job.company).order_by(func.count(Enrollment.id).desc()).limit(limit)
+        result = await self.db.execute(query)
+        return [{"company": r.company, "placements": r.placements} for r in result.fetchall()]
+
+    async def get_cgpa_distribution(self, branch_filter: Optional[str] = None) -> List[Dict]:
+        """Get histogram of student CGPA in 0.5-point buckets."""
+        query = select(Student.cgpa).where(Student.cgpa.isnot(None))
+        if branch_filter:
+            query = query.where(Student.branch == branch_filter)
+        result = await self.db.execute(query)
+        cgpas = [float(r[0]) for r in result.fetchall()]
+
+        buckets = {}
+        for cgpa in cgpas:
+            # bucket: floor to nearest 0.5
+            b = round(int(cgpa * 2) / 2, 1)
+            label = f"{b:.1f}-{b+0.5:.1f}"
+            buckets[label] = buckets.get(label, 0) + 1
+
+        return [{"range": k, "count": v} for k, v in sorted(buckets.items())]
+
 
 def get_analytics_service(db: AsyncSession) -> AnalyticsService:
     return AnalyticsService(db)
+

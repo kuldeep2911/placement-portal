@@ -19,6 +19,50 @@ def get_branch_filter(user: User) -> Optional[str]:
     return None
 
 
+@router.get("/overview")
+async def get_overview(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_admin_user)
+):
+    """
+    Single endpoint for the Overview tab.
+    Returns: dashboard stats, placement funnel, branch breakdown,
+             top companies, CGPA distribution, skill distribution, recent activity.
+    """
+    service = get_analytics_service(db)
+    branch_filter = get_branch_filter(current_user)
+    
+    # Run all queries in parallel
+    import asyncio
+    (
+        dashboard,
+        placement_funnel,
+        branch_breakdown,
+        top_companies,
+        cgpa_distribution,
+        skill_dist,
+        activity,
+    ) = await asyncio.gather(
+        service.get_dashboard_stats(branch_filter=branch_filter),
+        service.get_placement_funnel(branch_filter=branch_filter),
+        service.get_branch_breakdown(),
+        service.get_top_companies(branch_filter=branch_filter),
+        service.get_cgpa_distribution(branch_filter=branch_filter),
+        service.get_skill_distribution(branch_filter=branch_filter),
+        service.get_recent_activity(branch_filter=branch_filter),
+    )
+    
+    return {
+        "dashboard": dashboard,
+        "placement_funnel": placement_funnel,
+        "branch_breakdown": branch_breakdown,
+        "top_companies": top_companies,
+        "cgpa_distribution": cgpa_distribution,
+        "skill_distribution": skill_dist,
+        "recent_activity": activity,
+    }
+
+
 @router.get("/dashboard")
 async def get_dashboard(
     db: AsyncSession = Depends(get_db),
@@ -76,12 +120,65 @@ async def upload_job_description(
     """Upload and parse a Job Description for analysis."""
     from app.services.jd_parser import get_jd_parser
     from app.models.job_descriptions import JobDescription
-    from app.config import settings
 
-    # Read file content
+    # Read raw bytes
     content_bytes = await file.read()
-    
-    # Save to DB (StoredFile)
+    filename = (file.filename or "").lower()
+
+    # ── Root-cause fix: proper text extraction per file type ──────────────────
+    # The old code did bytes.decode('utf-8') on PDFs, which passes through NUL
+    # bytes (0x00) that are present in binary PDF streams. PostgreSQL TEXT
+    # fields reject NUL bytes entirely. We must extract text properly.
+
+    def sanitize(text: str) -> str:
+        """Remove NUL bytes and other control chars illegal in PostgreSQL TEXT."""
+        import re
+        # Strip NUL and other non-printable ASCII control chars (keep \n \r \t)
+        return re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', text)
+
+    content_text = ""
+
+    if filename.endswith(".pdf"):
+        try:
+            import io
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(content_bytes))
+            pages = []
+            for page in reader.pages:
+                pages.append(page.extract_text() or "")
+            content_text = "\n".join(pages)
+        except Exception as pdf_err:
+            # Fallback: strip all non-printable bytes and decode
+            content_text = f"[PDF parse error: {pdf_err}] "
+            content_text += content_bytes.decode('latin-1', errors='replace')
+
+    elif filename.endswith(".docx"):
+        try:
+            import io
+            import zipfile
+            import xml.etree.ElementTree as ET
+            # DOCX is a ZIP containing word/document.xml
+            with zipfile.ZipFile(io.BytesIO(content_bytes)) as z:
+                with z.open("word/document.xml") as doc_xml:
+                    tree = ET.parse(doc_xml)
+                    ns = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+                    texts = tree.findall('.//w:t', ns)
+                    content_text = " ".join(t.text for t in texts if t.text)
+        except Exception as docx_err:
+            content_text = f"[DOCX parse error: {docx_err}]"
+
+    else:
+        # Plain text — try UTF-8, fall back to latin-1
+        try:
+            content_text = content_bytes.decode('utf-8')
+        except UnicodeDecodeError:
+            content_text = content_bytes.decode('latin-1', errors='replace')
+
+    # Always sanitize — remove any remaining illegal PostgreSQL bytes
+    content_text = sanitize(content_text)
+    # ──────────────────────────────────────────────────────────────────────────
+
+    # Save raw file blob to DB
     stored_file = StoredFile(
         filename=f"jd_{year}_{file.filename}",
         content_type=file.content_type or 'text/plain',
@@ -92,30 +189,25 @@ async def upload_job_description(
     db.add(stored_file)
     await db.commit()
     await db.refresh(stored_file)
-        
-    # Extract text content (Basic support for text files)
-    try:
-        content_text = content_bytes.decode('utf-8', errors='ignore')
-    except Exception as e:
-        content_text = f"Error reading file content: {e}"
 
-    # Parse with Groq
+    # Parse skills with Groq
     parser = get_jd_parser()
-    skills = await parser.parse_text(content_text)
-    
-    # Save to DB (JobDescription)
+    skills = await parser.parse_text(content_text[:8000])  # limit to 8k chars for LLM
+
+    # Save JobDescription record
     jd = JobDescription(
         title=title,
         company=company,
         year=year,
         file_url=f"/api/files/{stored_file.id}",
-        raw_text=content_text[:5000],  # Store first 5k chars only
+        raw_text=content_text[:5000],   # store first 5k chars
         skills_extracted=skills
     )
     db.add(jd)
     await db.commit()
-    
+
     return {"status": "success", "skills_count": len(skills), "id": str(jd.id)}
+
 
 
 @router.get("/jd/list")
