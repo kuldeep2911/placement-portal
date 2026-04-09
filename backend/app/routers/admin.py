@@ -10,7 +10,7 @@ from app.models.user import User, UserRole
 from app.models.job import Job, JobStatus
 from app.models.student import Student
 from app.models.enrollment import Enrollment, EnrollmentStatus
-from app.schemas.job import JobCreate, JobUpdate, JobResponse
+from app.schemas.job import JobCreate, JobUpdate, JobResponse, JobWeightsUpdate
 from app.schemas.enrollment import ShortlistRequest, RankingListResponse
 from app.core.auth import get_admin_user, get_full_admin
 from app.services.onboarding import get_onboarding_service
@@ -409,8 +409,23 @@ async def get_rankings(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_admin_user)
 ):
-    """Get ranked candidates for a job."""
+    """Get ranked candidates for a job, including the current scoring weights."""
     print(f"DEBUG: get_rankings called for job {job_id}")
+    
+    # Fetch the job first to get its current weights
+    job_result = await db.execute(select(Job).where(Job.id == job_id))
+    job = job_result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    current_weights = {
+        "skill_weight": job.skill_weight,
+        "project_weight": job.project_weight,
+        "internship_weight": job.internship_weight,
+        "academic_weight": job.academic_weight,
+        "trust_weight": job.trust_weight,
+    }
+    
     service = get_ranking_service(db)
     
     try:
@@ -445,20 +460,79 @@ async def get_rankings(
                 "phone": student.phone if student else "",
                 "total_score": float(e.total_score or 0),
                 "skill_score": float(e.skill_score or 0),
+                "project_score": float(e.project_score or 0),
+                "internship_score": float(e.internship_score or 0),
+                "academic_score": float(e.academic_score or 0),
                 "trust_score": float(e.trust_score or 0),
                 "status": e.status.value,
                 "ai_recommendation": e.ai_recommendation,
+                "ai_notes": e.ai_notes,
+                "score_breakdown": e.score_breakdown or {},
                 "shortlisted_at": e.shortlisted_at.isoformat() if e.shortlisted_at else None,
                 "selected_at": e.selected_at.isoformat() if e.selected_at else None,
             })
         
         print(f"DEBUG: Returning {len(result)} rankings")
-        return {"total": len(result), "rankings": result}
+        return {"total": len(result), "rankings": result, "weights": current_weights}
     except Exception as e:
         import traceback
         traceback.print_exc()
         print(f"DEBUG: Error in get_rankings: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.put("/jobs/{job_id}/weights")
+async def update_job_weights(
+    job_id: UUID,
+    data: JobWeightsUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_full_admin)
+):
+    """
+    Update the AI ranking weights for a specific job and force-recalculate all rankings.
+    
+    Weights must be integers summing to exactly 100.
+    After saving, all enrolled students are re-ranked using the new weights.
+    """
+    # Verify job exists
+    job_result = await db.execute(select(Job).where(Job.id == job_id))
+    job = job_result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    # Update weights on the job record
+    job.skill_weight = data.skill_weight
+    job.project_weight = data.project_weight
+    job.internship_weight = data.internship_weight
+    job.academic_weight = data.academic_weight
+    job.trust_weight = data.trust_weight
+    
+    from datetime import datetime
+    job.updated_at = datetime.utcnow()
+    
+    await db.commit()
+    await db.refresh(job)
+    
+    print(f"DEBUG: Weights updated for job {job_id}. Now recalculating rankings...")
+    
+    # Force-recalculate all rankings with the new weights
+    service = get_ranking_service(db)
+    enrollments = await service.rank_job_candidates(job_id, recalculate=True)
+    
+    print(f"DEBUG: Re-ranked {len(enrollments)} candidates with new weights.")
+    
+    return {
+        "status": "success",
+        "message": f"Weights updated and rankings recalculated for {len(enrollments)} candidates.",
+        "weights_applied": {
+            "skill_weight": job.skill_weight,
+            "project_weight": job.project_weight,
+            "internship_weight": job.internship_weight,
+            "academic_weight": job.academic_weight,
+            "trust_weight": job.trust_weight,
+        },
+        "candidates_ranked": len(enrollments),
+    }
 
 
 @router.post("/jobs/{job_id}/shortlist")
@@ -470,8 +544,8 @@ async def shortlist_candidates(
 ):
     """Shortlist selected candidates."""
     from datetime import datetime
+    from sqlalchemy import func
     
-    # helper to build query with security check
     def get_enrollment_query(eid):
         query = select(Enrollment).join(Student, Enrollment.student_id == Student.id).where(Enrollment.id == eid)
         if current_user.role == UserRole.DEPARTMENT_ADMIN:
@@ -484,13 +558,28 @@ async def shortlist_candidates(
         enrollment = result.scalar_one_or_none()
         
         if enrollment:
-            # If already selected, just update shortlisted_at if missing
             if enrollment.status == EnrollmentStatus.SELECTED:
                 if not enrollment.shortlisted_at:
                     enrollment.shortlisted_at = datetime.utcnow()
             else:
                 enrollment.status = EnrollmentStatus.SHORTLISTED
                 enrollment.shortlisted_at = datetime.utcnow()
+    
+    await db.flush()
+    
+    # Root-cause fix: recount total_shortlisted as all enrollments that
+    # ever passed through the shortlist stage (shortlisted_at IS NOT NULL)
+    # This covers students who were shortlisted then selected/rejected.
+    shortlisted_count_result = await db.execute(
+        select(func.count(Enrollment.id)).where(
+            Enrollment.job_id == job_id,
+            Enrollment.shortlisted_at.isnot(None)
+        )
+    )
+    job_result = await db.execute(select(Job).where(Job.id == job_id))
+    job = job_result.scalar_one_or_none()
+    if job:
+        job.total_shortlisted = shortlisted_count_result.scalar() or 0
     
     await db.commit()
     return {"status": "shortlisted", "count": len(data.enrollment_ids)}

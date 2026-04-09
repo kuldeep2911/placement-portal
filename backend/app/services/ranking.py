@@ -229,11 +229,17 @@ class RankingService:
         }
     
     def _calculate_internship_score(self, student: Student, job: Job) -> Dict:
-        """Calculate internship/experience relevance score."""
+        """
+        Calculate internship/experience relevance score.
+        
+        Root-cause fix: Always reads from the live student.internships field.
+        Base score is awarded for any internship entry, regardless of date parsing.
+        This ensures students who have filled in experience always receive credit.
+        """
         internships = student.internships or []
         
         if not internships:
-            return {"score": 0, "total_experience_months": 0, "relevant_experience": []}
+            return {"score": 0, "total_experience_months": 0, "relevant_experience": [], "total_internships": 0}
         
         required_skill_names = {
             s.get("name", "").lower() 
@@ -244,10 +250,10 @@ class RankingService:
         relevant_experience = []
         
         for internship in internships:
-            skills_used = internship.get("skills_used", [])
-            skills_lower = {s.lower() for s in skills_used}
+            skills_used = internship.get("skills_used", []) or []
+            skills_lower = {s.lower() for s in skills_used if isinstance(s, str)}
             
-            # Calculate duration (approximate)
+            # Calculate duration — always at least 1 month per entry
             months = self._calculate_duration_months(
                 internship.get("start_date"),
                 internship.get("end_date")
@@ -255,13 +261,18 @@ class RankingService:
             total_months += months
             
             # Calculate relevance
-            overlap = skills_lower & required_skill_names
-            relevance = len(overlap) / max(len(required_skill_names), 1)
+            if required_skill_names:
+                overlap = skills_lower & required_skill_names
+                relevance = len(overlap) / len(required_skill_names)
+            else:
+                # No required skills defined on job — treat all experience as relevant
+                relevance = 0.5
             
-            if relevance > 0.1 or months >= 2:
+            # Include in relevant list if even slightly relevant or has duration
+            if relevance > 0.05 or months >= 1:
                 relevant_experience.append({
-                    "company": internship.get("company"),
-                    "role": internship.get("role"),
+                    "company": internship.get("company", "Unknown"),
+                    "role": internship.get("role", "Intern"),
                     "months": months,
                     "relevance": round(relevance * 100, 1)
                 })
@@ -270,10 +281,10 @@ class RankingService:
         # Base: 20 points per internship (max 60)
         base_score = min(len(internships) * 20, 60)
         
-        # Duration bonus: 5 points per month (max 30)
+        # Duration bonus: 5 points per month of experience (max 30)
         duration_bonus = min(total_months * 5, 30)
         
-        # Relevance bonus
+        # Relevance bonus (max 10 points)
         if relevant_experience:
             avg_relevance = sum(e["relevance"] for e in relevant_experience) / len(relevant_experience)
             relevance_bonus = avg_relevance * 0.1
@@ -309,11 +320,15 @@ class RankingService:
         # Backlog penalty (max -30 points)
         backlog_penalty = min(backlogs * 10, 30)
         
-        # 10th/12th bonus (max 10 points)
+        # 10th/12th bonus (max 10 points) - read from JSONB education fields
         school_bonus = 0
-        if student.tenth_percentage and float(student.tenth_percentage) >= 90:
+        edu_10th = student.education_10th or {}
+        edu_12th = student.education_12th or {}
+        tenth_pct = edu_10th.get('percentage')
+        twelfth_pct = edu_12th.get('percentage')
+        if tenth_pct and float(tenth_pct) >= 90:
             school_bonus += 5
-        if student.twelfth_percentage and float(student.twelfth_percentage) >= 90:
+        if twelfth_pct and float(twelfth_pct) >= 90:
             school_bonus += 5
         
         score = max(cgpa_score - backlog_penalty + school_bonus, 0)
@@ -431,9 +446,26 @@ class RankingService:
         for enrollment, student in rows:
             print(f"DEBUG: Processing enrollment {enrollment.id} for student {student.name}")
             try:
-                if recalculate or not enrollment.total_score:
-                    # Calculate scores
-                    print(f"DEBUG: Calculating scores for student {student.id}")
+                # --- Root-cause fix: smart staleness detection ---
+                # Recalculate if:
+                #   1. Caller explicitly forces it (recalculate=True), e.g. after weight change,
+                #   2. No score has ever been computed (first time), OR
+                #   3. The student updated their profile AFTER the last score calculation.
+                #      This ensures that profile changes (new internships, skills, etc.)
+                #      are always reflected in the ranking without needing a manual trigger.
+                scores_stale = (
+                    not enrollment.scores_calculated_at or            # Never scored
+                    not enrollment.total_score or                      # Score is 0/None
+                    (                                                  # Profile updated after last score
+                        student.updated_at and
+                        enrollment.scores_calculated_at and
+                        student.updated_at > enrollment.scores_calculated_at
+                    )
+                )
+
+                if recalculate or scores_stale:
+                    reason = "forced" if recalculate else ("never scored" if not enrollment.scores_calculated_at else "profile updated after last scoring")
+                    print(f"DEBUG: Recalculating scores for student {student.id} (reason: {reason})")
                     scores = await self.calculate_student_score(student, job)
                     
                     enrollment.total_score = scores["total_score"]
@@ -446,18 +478,20 @@ class RankingService:
                     enrollment.ai_recommendation = scores["ai_recommendation"]
                     enrollment.ai_notes = scores["ai_notes"]
                     enrollment.scores_calculated_at = datetime.utcnow()
-                    print(f"DEBUG: Score calculated: {enrollment.total_score}")
+                    print(f"DEBUG: Score recalculated: {enrollment.total_score}")
+                else:
+                    print(f"DEBUG: Using cached score {enrollment.total_score} for student {student.name} (profile unchanged since last scoring)")
             except Exception as e:
                 import traceback
                 traceback.print_exc()
                 print(f"DEBUG: Error calculating score for enrollment {enrollment.id}: {e}")
-                # Set default/error values if calc failed
                 if not enrollment.total_score:
                     enrollment.total_score = 0
                     enrollment.ai_notes = f"Error calculating score: {str(e)}"
             
-            # Always append enrollment so it's visible (even with 0 score)
+            # Always append so enrollment is visible even if scoring failed
             enrollments.append(enrollment)
+
         
         # Sort by total score descending
         enrollments.sort(key=lambda e: float(e.total_score or 0), reverse=True)

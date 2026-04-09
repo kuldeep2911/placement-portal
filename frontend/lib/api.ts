@@ -135,6 +135,13 @@ export const adminApi = {
     publishJob: (id: string) => api.post(`/admin/jobs/${id}/publish`),
     deleteJob: (id: string) => api.delete(`/admin/jobs/${id}`),
     getRankings: (jobId: string) => api.get(`/admin/jobs/${jobId}/rankings`),
+    updateJobWeights: (jobId: string, weights: {
+        skill_weight: number,
+        project_weight: number,
+        internship_weight: number,
+        academic_weight: number,
+        trust_weight: number,
+    }) => api.put(`/admin/jobs/${jobId}/weights`, weights),
     shortlist: (jobId: string, enrollmentIds: string[]) =>
         api.post(`/admin/jobs/${jobId}/shortlist`, { enrollment_ids: enrollmentIds }),
     select: (jobId: string, enrollmentIds: string[]) =>

@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional, List
 from uuid import UUID
 from decimal import Decimal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class SkillRequirement(BaseModel):
@@ -200,3 +200,34 @@ class JobStatsResponse(BaseModel):
     top_match_percentage: Decimal
     enrollment_by_branch: dict
     score_distribution: dict
+
+
+class JobWeightsUpdate(BaseModel):
+    """Schema for updating AI ranking weights for a specific job.
+    All weights are integers (0-100) and must sum to exactly 100.
+    """
+    skill_weight: int = Field(..., ge=0, le=100, description="Weight for skill matching (0-100)")
+    project_weight: int = Field(..., ge=0, le=100, description="Weight for project relevance (0-100)")
+    internship_weight: int = Field(..., ge=0, le=100, description="Weight for internship/experience (0-100)")
+    academic_weight: int = Field(..., ge=0, le=100, description="Weight for academic performance (0-100)")
+    trust_weight: int = Field(..., ge=0, le=100, description="Weight for trust/credibility score (0-100)")
+
+    @model_validator(mode='after')
+    def weights_must_sum_to_100(self) -> 'JobWeightsUpdate':
+        total = (
+            self.skill_weight +
+            self.project_weight +
+            self.internship_weight +
+            self.academic_weight +
+            self.trust_weight
+        )
+        if total != 100:
+            raise ValueError(
+                f"All weights must sum to exactly 100. "
+                f"Current sum: {total} "
+                f"(skill={self.skill_weight}, project={self.project_weight}, "
+                f"internship={self.internship_weight}, academic={self.academic_weight}, "
+                f"trust={self.trust_weight})"
+            )
+        return self
+
