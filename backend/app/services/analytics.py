@@ -115,9 +115,6 @@ class AnalyticsService:
 
         result = await self.db.execute(stmt)
         return [{"name": row.skill_name.title(), "demand": row.count} for row in result.fetchall() if row.skill_name]
-
-        result = await self.db.execute(stmt)
-        return [{"name": row.skill_name.title(), "demand": row.count} for row in result.fetchall() if row.skill_name]
     
     async def get_recent_activity(self, limit: int = 10, branch_filter: Optional[str] = None) -> List[Dict]:
         """Get recent platform activity."""
@@ -392,4 +389,3 @@ class AnalyticsService:
 
 def get_analytics_service(db: AsyncSession) -> AnalyticsService:
     return AnalyticsService(db)
-

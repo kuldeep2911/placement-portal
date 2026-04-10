@@ -28,30 +28,24 @@ async def get_overview(
     Single endpoint for the Overview tab.
     Returns: dashboard stats, placement funnel, branch breakdown,
              top companies, CGPA distribution, skill distribution, recent activity.
+
+    NOTE: All queries run sequentially on the same AsyncSession.
+    asyncio.gather is NOT safe here — AsyncSession wraps a single DB connection,
+    and concurrent coroutines corrupt the connection protocol, causing crashes.
     """
     service = get_analytics_service(db)
     branch_filter = get_branch_filter(current_user)
-    
-    # Run all queries in parallel
-    import asyncio
-    (
-        dashboard,
-        placement_funnel,
-        branch_breakdown,
-        top_companies,
-        cgpa_distribution,
-        skill_dist,
-        activity,
-    ) = await asyncio.gather(
-        service.get_dashboard_stats(branch_filter=branch_filter),
-        service.get_placement_funnel(branch_filter=branch_filter),
-        service.get_branch_breakdown(),
-        service.get_top_companies(branch_filter=branch_filter),
-        service.get_cgpa_distribution(branch_filter=branch_filter),
-        service.get_skill_distribution(branch_filter=branch_filter),
-        service.get_recent_activity(branch_filter=branch_filter),
-    )
-    
+
+    # Sequential execution — safe for a single AsyncSession.
+    # Each query is a fast aggregation (<50ms), so total is still well under 500ms.
+    dashboard = await service.get_dashboard_stats(branch_filter=branch_filter)
+    placement_funnel = await service.get_placement_funnel(branch_filter=branch_filter)
+    branch_breakdown = await service.get_branch_breakdown()
+    top_companies = await service.get_top_companies(branch_filter=branch_filter)
+    cgpa_distribution = await service.get_cgpa_distribution(branch_filter=branch_filter)
+    skill_dist = await service.get_skill_distribution(branch_filter=branch_filter)
+    activity = await service.get_recent_activity(branch_filter=branch_filter)
+
     return {
         "dashboard": dashboard,
         "placement_funnel": placement_funnel,
