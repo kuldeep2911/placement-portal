@@ -21,30 +21,44 @@ def get_branch_filter(user: User) -> Optional[str]:
 
 @router.get("/overview")
 async def get_overview(
-    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_admin_user)
 ):
     """
     Single endpoint for the Overview tab.
-    Returns: dashboard stats, placement funnel, branch breakdown,
-             top companies, CGPA distribution, skill distribution, recent activity.
-
-    NOTE: All queries run sequentially on the same AsyncSession.
-    asyncio.gather is NOT safe here — AsyncSession wraps a single DB connection,
-    and concurrent coroutines corrupt the connection protocol, causing crashes.
+    Runs all queries concurrently (to avoid Vercel 10s Serverless timeout).
+    CRITICAL PROD FIX: Uses a distinct AsyncSession for EACH concurrent task
+    so they don't corrupt a shared connection.
     """
-    service = get_analytics_service(db)
+    import asyncio
+    from app.database import AsyncSessionLocal
+    
     branch_filter = get_branch_filter(current_user)
 
-    # Sequential execution — safe for a single AsyncSession.
-    # Each query is a fast aggregation (<50ms), so total is still well under 500ms.
-    dashboard = await service.get_dashboard_stats(branch_filter=branch_filter)
-    placement_funnel = await service.get_placement_funnel(branch_filter=branch_filter)
-    branch_breakdown = await service.get_branch_breakdown()
-    top_companies = await service.get_top_companies(branch_filter=branch_filter)
-    cgpa_distribution = await service.get_cgpa_distribution(branch_filter=branch_filter)
-    skill_dist = await service.get_skill_distribution(branch_filter=branch_filter)
-    activity = await service.get_recent_activity(branch_filter=branch_filter)
+    # Helper function to spawn an independent session for parallel queries
+    async def run_task(task_func_name, *args, **kwargs):
+        async with AsyncSessionLocal() as session:
+            service = get_analytics_service(session)
+            func = getattr(service, task_func_name)
+            return await func(*args, **kwargs)
+
+    # Run safely in parallel with independent isolated sessions
+    (
+        dashboard,
+        placement_funnel,
+        branch_breakdown,
+        top_companies,
+        cgpa_distribution,
+        skill_dist,
+        activity,
+    ) = await asyncio.gather(
+        run_task('get_dashboard_stats', branch_filter=branch_filter),
+        run_task('get_placement_funnel', branch_filter=branch_filter),
+        run_task('get_branch_breakdown'),
+        run_task('get_top_companies', branch_filter=branch_filter),
+        run_task('get_cgpa_distribution', branch_filter=branch_filter),
+        run_task('get_skill_distribution', branch_filter=branch_filter),
+        run_task('get_recent_activity', branch_filter=branch_filter),
+    )
 
     return {
         "dashboard": dashboard,
