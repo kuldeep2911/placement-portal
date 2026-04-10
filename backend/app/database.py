@@ -4,7 +4,6 @@ Async SQLAlchemy setup with connection pooling
 """
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.util import greenlet_spawn
-from sqlalchemy.pool import NullPool
 from sqlalchemy.orm import declarative_base
 from typing import AsyncGenerator
 
@@ -12,15 +11,20 @@ from app.config import settings
 
 
 
-
-# Optimized for Supabase Transaction Pooler (Pgbouncer)
-# Using psycopg (v3) configured in config.py
+# Connection pool tuned for Supabase Transaction Pooler (PGBouncer on port 6543).
+# NullPool was exhausting PGBouncer's connection limit because it opens a new TCP
+# connection for every single query. QueuePool reuses connections instead.
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.DEBUG,
-    poolclass=NullPool,
+    # --- Pool Settings ---
+    pool_size=5,           # Keep 5 persistent connections (well under PGBouncer limit)
+    max_overflow=10,       # Allow up to 15 total (5+10) during burst traffic
+    pool_timeout=30,       # Wait up to 30s for a free connection before raising error
+    pool_recycle=300,      # Recycle connections every 5 min (prevents PGBouncer idle kill)
+    pool_pre_ping=True,    # Test connection health before using it (handles stale/dead conns)
     connect_args={
-        "prepare_threshold": None,  # Disable prepared statements in psycopg 3
+        "prepare_threshold": None,  # Disable prepared statements for PGBouncer compatibility
     },
 )
 
